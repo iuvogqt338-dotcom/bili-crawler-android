@@ -537,11 +537,7 @@ public final class LocalServer {
 
     private synchronized String getHtml() {
         if (cachedHtml == null) {
-            String raw = new String(readAsset("video-crawler-ui.html"), StandardCharsets.UTF_8);
-            if (!raw.contains("official-login.js") && raw.contains("</body>")) {
-                raw = raw.replace("</body>", "<script src=\"/official-login.js\"></script>\n</body>");
-            }
-            cachedHtml = raw;
+            cachedHtml = new String(readAsset("video-crawler-ui.html"), StandardCharsets.UTF_8);
         }
         return cachedHtml;
     }
@@ -655,38 +651,39 @@ public final class LocalServer {
             + "if(document.readyState===\"loading\"){document.addEventListener(\"DOMContentLoaded\",bind);}else{bind();}})();";
 
     private static final String LOGIN_HTML =
-            "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
+            "<!DOCTYPE html><html lang=\"zh-Hans\"><head><meta charset=\"utf-8\">"
             + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-            + "<title>B 站扫码登录 · 嘉豪视频</title><style>"
-            + ":root{--bg:#141415;--card:#19191b;--ink:#ededed;--sub:#a1a1a6;--line:rgba(237,237,237,.1);--accent:#e2a04a;--ok:#4cc38a}"
+            + "<title>B 站扫码登录 · 片匣</title><style>"
+            + ":root{--bg:#fafafa;--card:#ffffff;--raised:#f4f4f5;--ink:#171717;--sub:#525252;--line:rgba(23,23,23,.1);--pri:#171717;--pri-ink:#ffffff;--ok:#16a34a}"
+            + "@media(prefers-color-scheme:dark){:root{--bg:#141415;--card:#19191b;--raised:#232325;--ink:#ededed;--sub:#a1a1a6;--line:rgba(237,237,237,.1);--pri:#ededed;--pri-ink:#141415;--ok:#4cc38a}}"
             + "*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);"
-            + "font:14px/20px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px}"
-            + ".card{width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;text-align:center}"
-            + "h1{margin:0 0 6px;font-size:18px;font-weight:500}p{margin:0;color:var(--sub);font-size:13px}"
-            + ".qr{margin:18px auto 10px;width:212px;height:212px;border-radius:12px;background:#fff;display:flex;"
+            + "font:14px/1.5 system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px}"
+            + ".card{width:min(400px,100%);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;text-align:center}"
+            + "h1{margin:0 0 6px;font-size:18px;font-weight:600}p{margin:0;color:var(--sub);font-size:13px}"
+            + ".qr{margin:20px auto 12px;width:208px;height:208px;border-radius:12px;background:#fff;border:1px solid var(--line);display:flex;"
             + "align-items:center;justify-content:center;overflow:hidden}.qr img{width:100%;height:100%;display:block}"
-            + ".qr .ph{color:#888;font-size:12px}.st{margin-top:12px;color:var(--sub);font-size:12px;min-height:18px}"
-            + ".st.ok{color:var(--ok)}.acts{margin-top:16px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}"
-            + "button{height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:#232325;color:var(--ink);font:inherit}"
-            + "button.pri{background:var(--accent);color:#1c1408;border-color:transparent;font-weight:500}"
-            + ".tip{margin-top:14px;color:#85858b;font-size:12px;line-height:18px}</style></head><body>"
-            + "<div class=\"card\"><h1>B 站扫码登录</h1><p>用 B 站手机客户端扫码，或在另一台设备上扫下方二维码</p>"
-            + "<div class=\"qr\" id=\"qr\"><span class=\"ph\">二维码生成中…</span></div><div class=\"st\" id=\"st\"></div>"
-            + "<div class=\"acts\"><button class=\"pri\" id=\"again\">重新生成</button><button id=\"back\">返回嘉豪视频</button></div>"
-            + "<div class=\"tip\">扫码成功后 Cookie 会自动保存到本机，然后自动跳回首页。<br>只有一台手机？可将二维码截图后在 B 站客户端「扫一扫」相册识别，或回首页设置里使用「手动填写 Cookie」。</div></div>"
+            + ".qr .ph{color:#737373;font-size:12px}.st{margin-top:10px;color:var(--sub);font-size:13px;min-height:20px}"
+            + ".st.ok{color:var(--ok);font-weight:500}.acts{margin-top:16px;display:flex;gap:8px;justify-content:center}"
+            + "button{height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--raised);color:var(--ink);font:inherit;font-weight:500}"
+            + "button.pri{background:var(--pri);color:var(--pri-ink);border-color:transparent}"
+            + ".tip{margin-top:14px;color:var(--sub);font-size:12px;line-height:1.5}</style></head><body>"
+            + "<div class=\"card\"><h1>B 站扫码登录</h1><p>用 B 站手机客户端扫描下方二维码</p>"
+            + "<div class=\"qr\" id=\"qr\"><span class=\"ph\">二维码生成中</span></div><div class=\"st\" id=\"st\"></div>"
+            + "<div class=\"acts\"><button class=\"pri\" id=\"again\">重新生成</button><button id=\"back\">返回片匣</button></div>"
+            + "<div class=\"tip\">Cookie 仅保存在本机应用内。若当前只有一台手机，可截图后在 B 站客户端相册扫码，或返回设置手动填写 Cookie。</div></div>"
             + "<script>(function(){var key=\"\",timer=null,done=false;var qr=document.getElementById(\"qr\"),st=document.getElementById(\"st\");"
             + "function say(t,ok){st.textContent=t;st.className=\"st\"+(ok?\" ok\":\"\");}"
             + "function stop(){if(timer){clearInterval(timer);timer=null;}}"
             + "function poll(){if(!key||done)return;fetch(\"/api/login/qr/poll?key=\"+encodeURIComponent(key)).then(function(r){return r.json()}).then(function(d){"
-            + "if(!d||!d.ok)return;if(d.status===\"waiting\")say(\"等待扫码…\");"
+            + "if(!d||!d.ok)return;if(d.status===\"waiting\")say(\"等待扫码\");"
             + "else if(d.status===\"scanned\")say(\"已扫码，请在手机上确认登录\");"
-            + "else if(d.status===\"expired\"){stop();say(\"二维码已过期，点「重新生成」\");}"
-            + "else if(d.status===\"confirmed\"){done=true;stop();say(\"登录成功\"+(d.login&&d.login.uname?\" · \"+d.login.uname:\"\")+\"，正在返回…\",true);"
+            + "else if(d.status===\"expired\"){stop();say(\"二维码已过期，请点击重新生成\");}"
+            + "else if(d.status===\"confirmed\"){done=true;stop();say(\"登录成功\"+(d.login&&d.login.uname?\" · \"+d.login.uname:\"\")+\"，正在返回\",true);"
             + "setTimeout(function(){location.href=\"/?login=ok\";},900);}}).catch(function(){});}"
-            + "function start(){stop();done=false;say(\"正在获取二维码…\");qr.innerHTML='<span class=\"ph\">二维码生成中…</span>';"
+            + "function start(){stop();done=false;say(\"正在获取二维码\");qr.innerHTML='<span class=\"ph\">二维码生成中</span>';"
             + "fetch(\"/api/login/qr\").then(function(r){return r.json()}).then(function(d){if(!d||!d.ok)throw new Error((d&&d.error)||\"生成失败\");"
             + "key=d.key;qr.innerHTML='<img alt=\"B 站登录二维码\" src=\"/api/login/qr.png?key='+encodeURIComponent(key)+'&t='+Date.now()+'\">';"
-            + "say(\"等待扫码：用 B 站手机客户端扫码\");timer=setInterval(poll,2000);poll();}).catch(function(e){"
+            + "say(\"等待扫码\");timer=setInterval(poll,2000);poll();}).catch(function(e){"
             + "qr.innerHTML='<span class=\"ph\">生成失败</span>';say((e&&e.message)||\"生成二维码失败\");});}"
             + "document.getElementById(\"again\").addEventListener(\"click\",start);"
             + "document.getElementById(\"back\").addEventListener(\"click\",function(){location.href=\"/\";});start();})();</script></body></html>";

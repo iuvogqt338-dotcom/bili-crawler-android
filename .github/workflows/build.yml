@@ -38,14 +38,14 @@ jobs:
       - name: Prepare APK output
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/jiahao-video-v1.0.0.apk
-          ls -lh dist/jiahao-video-v1.0.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/pianxia-v1.0.0.apk
+          ls -lh dist/pianxia-v1.0.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: jiahao-video-apk
-          path: dist/jiahao-video-v1.0.0.apk
+          name: pianxia-apk
+          path: dist/pianxia-v1.0.0.apk
 
       - name: Publish GitHub Release
         env:
@@ -53,6 +53,6 @@ jobs:
         run: |
           TAG="latest"
           gh release delete "$TAG" -y || true
-          gh release create "$TAG" dist/jiahao-video-v1.0.0.apk \
-            --title "嘉豪视频 v1.0.0 (独立安装包)" \
-            --notes "无需 Termux，下载 jiahao-video-v1.0.0.apk 直接安装即可使用。"
+          gh release create "$TAG" dist/pianxia-v1.0.0.apk \
+            --title "片匣 v1.0.0 (独立安装包)" \
+            --notes "多平台视频采集与本地片库独立 Android 应用，无需 Termux。"

@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -70,10 +71,8 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         rootLayout = new FrameLayout(this);
-        rootLayout.setBackgroundColor(Color.parseColor("#141415"));
-
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#141415"));
+        syncSystemBars();
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
@@ -161,8 +160,43 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        syncSystemBars();
         if (webView != null && pageLoaded) {
             webView.evaluateJavascript("if(window.__refreshDirAfterPerm)window.__refreshDirAfterPerm();", null);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        syncSystemBars();
+    }
+
+    private void syncSystemBars() {
+        boolean isNight = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int bg = Color.parseColor(isNight ? "#141415" : "#FAFAFA");
+        int nav = Color.parseColor(isNight ? "#19191B" : "#FFFFFF");
+        if (rootLayout != null) rootLayout.setBackgroundColor(bg);
+        if (webView != null) webView.setBackgroundColor(bg);
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(nav);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            View decor = getWindow().getDecorView();
+            int flags = decor.getSystemUiVisibility();
+            if (!isNight) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            } else {
+                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (!isNight) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                } else {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+            }
+            decor.setSystemUiVisibility(flags);
         }
     }
 
