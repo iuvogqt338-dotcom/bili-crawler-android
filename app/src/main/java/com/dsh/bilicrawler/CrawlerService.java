@@ -22,6 +22,7 @@ public final class CrawlerService extends Service {
     private final IBinder binder = new LocalBinder();
     private SettingsStore store;
     private BiliClient bili;
+    private PlatformExtractor extractor;
     private DownloadManager downloadManager;
     private LocalServer localServer;
 
@@ -39,13 +40,14 @@ public final class CrawlerService extends Service {
 
         store = new SettingsStore(this);
         bili = new BiliClient(store);
-        downloadManager = new DownloadManager(this, store, bili, (active, summary) -> {
+        extractor = new PlatformExtractor(store);
+        downloadManager = new DownloadManager(this, store, bili, extractor, (active, summary) -> {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) {
                 nm.notify(NOTIF_ID, buildNotification(summary));
             }
         });
-        localServer = new LocalServer(this, store, bili, downloadManager);
+        localServer = new LocalServer(this, store, bili, extractor, downloadManager);
         try {
             currentPort = localServer.start();
         } catch (Exception e) {

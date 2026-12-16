@@ -46,6 +46,7 @@ public final class LocalServer {
     private final Context ctx;
     private final SettingsStore store;
     private final BiliClient bili;
+    private final PlatformExtractor extractor;
     private final DownloadManager dm;
 
     private volatile boolean running = false;
@@ -55,10 +56,12 @@ public final class LocalServer {
 
     private String cachedHtml = null;
 
-    public LocalServer(Context ctx, SettingsStore store, BiliClient bili, DownloadManager dm) {
+    public LocalServer(Context ctx, SettingsStore store, BiliClient bili,
+                       PlatformExtractor extractor, DownloadManager dm) {
         this.ctx = ctx.getApplicationContext();
         this.store = store;
         this.bili = bili;
+        this.extractor = extractor;
         this.dm = dm;
     }
 
@@ -228,7 +231,7 @@ public final class LocalServer {
             String url = qs.getOrDefault("url", "");
             Integer page = parseIntOrNull(qs.get("page"));
             try {
-                JSONObject data = bili.parse(url, page);
+                JSONObject data = unifiedParse(url, page);
                 sendJson(out, method, new JSONObject().put("ok", true).put("data", data), 200);
             } catch (Exception e) {
                 sendError(out, method, e.getMessage(), 200);
@@ -318,11 +321,12 @@ public final class LocalServer {
             return;
         }
         if ("/api/img".equals(path)) {
-            proxyImage(out, method, qs.getOrDefault("u", ""));
+            proxyImage(out, method, qs.getOrDefault("u", ""), qs.getOrDefault("ref", ""));
             return;
         }
         if ("/api/preview".equals(path)) {
-            proxyPreview(out, method, qs.getOrDefault("bvid", ""), qs.getOrDefault("cid", ""), reqHeaders.get("range"));
+            proxyPreview(out, method, qs.getOrDefault("key", ""),
+                    qs.getOrDefault("bvid", ""), qs.getOrDefault("cid", ""), reqHeaders.get("range"));
             return;
         }
         if ("/api/file".equals(path)) {
@@ -339,7 +343,7 @@ public final class LocalServer {
             Integer page = (body.has("page") && !body.isNull("page") && body.optInt("page", 0) > 0)
                     ? body.optInt("page") : null;
             try {
-                JSONObject data = bili.parse(url, page);
+                JSONObject data = unifiedParse(url, page);
                 sendJson(out, "POST", new JSONObject().put("ok", true).put("data", data), 200);
             } catch (Exception e) {
                 sendError(out, "POST", e.getMessage(), 200);
@@ -349,7 +353,9 @@ public final class LocalServer {
         if ("/api/settings".equals(path)) {
             JSONObject saved = store.saveSettings(body);
             JSONObject clean = new JSONObject(saved.toString());
-            clean.remove("cookie");
+            for (String ck : new String[]{"cookie", "dy_cookie", "xhs_cookie", "ks_cookie", "wb_cookie"}) {
+                clean.remove(ck);
+            }
             clean.put("dir", store.getEffectiveDir());
             sendJson(out, "POST", new JSONObject()
                     .put("ok", true)
@@ -445,7 +451,15 @@ public final class LocalServer {
         return false;
     }
 
-    private void proxyImage(OutputStream out, String method, String target) throws IOException {
+    private JSONObject unifiedParse(String rawUrl, Integer page) throws Exception {
+        String plat = PlatformExtractor.detectPlatform(rawUrl);
+        if (plat == null || "BL".equals(plat)) {
+            return bili.parse(rawUrl, page);
+        }
+        return extractor.parse(rawUrl).toApiJson();
+    }
+
+    private void proxyImage(OutputStream out, String method, String target, String customRef) throws IOException {
         if (target.isEmpty()) {
             sendResponse(out, method, 400, "text/plain", new byte[0], null);
             return;
@@ -458,7 +472,7 @@ public final class LocalServer {
         try {
             Map<String, String> h = new LinkedHashMap<>();
             h.put("User-Agent", BiliClient.UA_PC);
-            h.put("Referer", "https://www.bilibili.com/");
+            h.put("Referer", (customRef != null && !customRef.isEmpty()) ? customRef : "https://www.bilibili.com/");
             h.put("Accept", "image/avif,image/webp,image/*,*/*;q=0.8");
             byte[] data = BiliClient.httpGetBytes(target, h, 20000, 1);
             String ctype = target.toLowerCase(Locale.ROOT).contains(".png") ? "image/png" : "image/jpeg";
@@ -469,31 +483,42 @@ public final class LocalServer {
         }
     }
 
-    private void proxyPreview(OutputStream out, String method, String bvid, String cidStr, String rangeHeader) throws IOException {
-        if (bvid.isEmpty() || cidStr.isEmpty()) {
-            sendResponse(out, method, 400, "text/plain", new byte[0], null);
-            return;
-        }
-        long cid;
-        try {
-            cid = Long.parseLong(cidStr);
-        } catch (NumberFormatException e) {
-            sendResponse(out, method, 400, "text/plain", new byte[0], null);
-            return;
-        }
+    private void proxyPreview(OutputStream out, String method, String mediaKey,
+                              String bvid, String cidStr, String rangeHeader) throws IOException {
         HttpURLConnection conn = null;
         try {
-            String streamUrl = bili.apiPreviewUrl(bvid, cid);
+            String streamUrl;
+            Map<String, String> upstreamHeaders = new LinkedHashMap<>();
+            if (mediaKey != null && !mediaKey.isEmpty()) {
+                PlatformExtractor.ParsedMedia pm = extractor.getCached(mediaKey);
+                if (pm == null || pm.previewUrl.isEmpty()) {
+                    sendResponse(out, method, 404, "text/plain", new byte[0], null);
+                    return;
+                }
+                streamUrl = pm.previewUrl;
+                upstreamHeaders.putAll(pm.downloadHeaders);
+            } else {
+                if (bvid.isEmpty() || cidStr.isEmpty()) {
+                    sendResponse(out, method, 400, "text/plain", new byte[0], null);
+                    return;
+                }
+                long cid = Long.parseLong(cidStr);
+                streamUrl = bili.apiPreviewUrl(bvid, cid);
+                upstreamHeaders.put("User-Agent", BiliClient.UA_PC);
+                upstreamHeaders.put("Referer", "https://www.bilibili.com/");
+                upstreamHeaders.put("Origin", "https://www.bilibili.com");
+                String ck = store.getCookie();
+                if (!ck.isEmpty()) upstreamHeaders.put("Cookie", ck);
+            }
+
             conn = (HttpURLConnection) new URL(streamUrl).openConnection();
             conn.setRequestMethod("HEAD".equals(method) ? "HEAD" : "GET");
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
             conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", BiliClient.UA_PC);
-            conn.setRequestProperty("Referer", "https://www.bilibili.com/");
-            conn.setRequestProperty("Origin", "https://www.bilibili.com");
-            String ck = store.getCookie();
-            if (!ck.isEmpty()) conn.setRequestProperty("Cookie", ck);
+            for (Map.Entry<String, String> e : upstreamHeaders.entrySet()) {
+                conn.setRequestProperty(e.getKey(), e.getValue());
+            }
             if (rangeHeader != null && !rangeHeader.isEmpty()) {
                 conn.setRequestProperty("Range", rangeHeader);
             }

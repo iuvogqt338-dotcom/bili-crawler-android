@@ -134,6 +134,7 @@ public final class DownloadManager {
     private final Context ctx;
     private final SettingsStore store;
     private final BiliClient bili;
+    private final PlatformExtractor extractor;
     private final QueueListener listener;
 
     private final Map<String, Job> jobs = Collections.synchronizedMap(new LinkedHashMap<>());
@@ -141,10 +142,12 @@ public final class DownloadManager {
     private final Object gate = new Object();
     private int activeWorkers = 0;
 
-    public DownloadManager(Context ctx, SettingsStore store, BiliClient bili, QueueListener listener) {
+    public DownloadManager(Context ctx, SettingsStore store, BiliClient bili,
+                           PlatformExtractor extractor, QueueListener listener) {
         this.ctx = ctx.getApplicationContext();
         this.store = store;
         this.bili = bili;
+        this.extractor = extractor;
         this.listener = listener;
     }
 
@@ -251,7 +254,18 @@ public final class DownloadManager {
             String rawUrl = p.optString("url", "");
             if (rawUrl.isEmpty()) rawUrl = p.optString("bvid", "");
 
-            JSONObject info = bili.parse(rawUrl, pageNo);
+            String plat = PlatformExtractor.detectPlatform(rawUrl);
+            boolean isBili = (plat == null || "BL".equals(plat));
+
+            JSONObject info;
+            PlatformExtractor.ParsedMedia extMedia = null;
+            if (isBili) {
+                info = bili.parse(rawUrl, pageNo);
+            } else {
+                extMedia = extractor.parse(rawUrl);
+                info = extMedia.toApiJson();
+            }
+
             synchronized (job) {
                 job.title = info.optString("title", "视频");
             }
@@ -278,7 +292,9 @@ public final class DownloadManager {
             String ext = kindExt(kind);
             String fname = p.optString("fname", "").trim();
             if (fname.isEmpty()) {
-                fname = "BL_" + safeName(info.optString("raw_title", info.optString("bvid", "video")), 48)
+                String pid = info.optJSONObject("platform") != null
+                        ? info.getJSONObject("platform").optString("id", "DL") : "DL";
+                fname = pid + "_" + safeName(info.optString("raw_title", info.optString("bvid", "video")), 48)
                         + "_" + info.optString("bvid", "") + "_" + BiliClient.qnLabel(wantQn, "") + ext;
             }
             fname = safeName(new File(fname).getName(), 110);
@@ -293,16 +309,20 @@ public final class DownloadManager {
             tmpDir.mkdirs();
 
             Map<String, String> dlHeaders = new LinkedHashMap<>();
-            dlHeaders.put("User-Agent", BiliClient.UA_PC);
-            dlHeaders.put("Referer", "https://www.bilibili.com/");
-            dlHeaders.put("Origin", "https://www.bilibili.com");
-            dlHeaders.put("Accept", "*/*");
-            dlHeaders.put("Accept-Language", "zh-CN,zh;q=0.9");
-            String ck = store.getCookie();
-            if (!ck.isEmpty()) dlHeaders.put("Cookie", ck);
+            if (isBili) {
+                dlHeaders.put("User-Agent", BiliClient.UA_PC);
+                dlHeaders.put("Referer", "https://www.bilibili.com/");
+                dlHeaders.put("Origin", "https://www.bilibili.com");
+                dlHeaders.put("Accept", "*/*");
+                dlHeaders.put("Accept-Language", "zh-CN,zh;q=0.9");
+                String ck = store.getCookie();
+                if (!ck.isEmpty()) dlHeaders.put("Cookie", ck);
+            } else {
+                dlHeaders.putAll(extMedia.downloadHeaders);
+            }
 
-            String bvid = info.getString("bvid");
-            long cid = info.getLong("cid");
+            String bvid = info.optString("bvid", "");
+            long cid = info.optLong("cid", 0);
             long aid = info.optLong("aid", 0);
 
             if ("cover".equals(kind)) {
@@ -311,6 +331,65 @@ public final class DownloadManager {
                 if (coverUrl.startsWith("//")) coverUrl = "https:" + coverUrl;
                 downloadSingleBytes(coverUrl, outFile, job, dlHeaders, "下载封面");
                 finishFile(job, outFile);
+            } else if (!isBili) {
+                if ("danmaku".equals(kind) || "subtitle".equals(kind)) {
+                    throw new BiliClient.BiliException(-1, "当前仅哔哩哔哩支持下载弹幕或字幕");
+                }
+                PlatformExtractor.StreamOption choice = extMedia.pick(wantQn);
+                if (choice == null || choice.videoUrl.isEmpty()) {
+                    throw new BiliClient.BiliException(-1, "没有可用的媒体流");
+                }
+                if ("audio".equals(kind)) {
+                    String srcUrl = !choice.audioUrl.isEmpty() ? choice.audioUrl : choice.videoUrl;
+                    File tmpAudio = new File(tmpDir, "audio_src.mp4");
+                    synchronized (job) { job.stage = "下载音频"; }
+                    downloadUrls(Collections.singletonList(srcUrl), tmpAudio, job, dlHeaders, "音频", false);
+                    synchronized (job) { job.stage = "封装音频"; }
+                    try {
+                        MuxerUtil.remuxAudio(tmpAudio.getAbsolutePath(), outFile.getAbsolutePath());
+                        finishFile(job, outFile);
+                    } catch (Exception muxErr) {
+                        File rawOut = replaceExt(outFile, ".m4a");
+                        moveFile(tmpAudio, rawOut);
+                        finishFile(job, rawOut);
+                    }
+                } else if (!choice.audioUrl.isEmpty()) {
+                    // Split video + audio streams (e.g. YouTube adaptiveFormats)
+                    List<String> vUrls = Collections.singletonList(choice.videoUrl);
+                    List<String> aUrls = Collections.singletonList(choice.audioUrl);
+                    long vEst = probeSize(vUrls, dlHeaders);
+                    long aEst = probeSize(aUrls, dlHeaders);
+                    if (vEst > 0 && aEst > 0) synchronized (job) { job.total = vEst + aEst; }
+                    synchronized (job) { job.stage = "下载视频流"; }
+                    File vtmp = new File(tmpDir, "video.mp4");
+                    downloadUrls(vUrls, vtmp, job, dlHeaders, "视频", vEst > 0 && aEst > 0);
+                    synchronized (job) { job.stage = "下载音频流"; }
+                    File atmp = new File(tmpDir, "audio.m4a");
+                    downloadUrls(aUrls, atmp, job, dlHeaders, "音频", vEst > 0 && aEst > 0);
+                    synchronized (job) { job.stage = "合并音视频"; }
+                    try {
+                        MuxerUtil.mergeAv(vtmp.getAbsolutePath(), atmp.getAbsolutePath(), outFile.getAbsolutePath());
+                        finishFile(job, outFile);
+                    } catch (Exception muxErr) {
+                        File vOut = replaceExt(outFile, ".video.mp4");
+                        File aOut = replaceExt(outFile, ".audio.m4a");
+                        moveFile(vtmp, vOut);
+                        moveFile(atmp, aOut);
+                        synchronized (job) {
+                            job.path = vOut.getAbsolutePath();
+                            job.files.clear();
+                            job.files.add(vOut.getAbsolutePath());
+                            job.files.add(aOut.getAbsolutePath());
+                            job.note = "已分离保存画面与音轨";
+                        }
+                    }
+                } else {
+                    synchronized (job) { job.stage = "下载视频"; }
+                    File vtmp = new File(tmpDir, "video.mp4");
+                    downloadUrls(Collections.singletonList(choice.videoUrl), vtmp, job, dlHeaders, "视频", false);
+                    moveFile(vtmp, outFile);
+                    finishFile(job, outFile);
+                }
             } else if ("danmaku".equals(kind)) {
                 synchronized (job) { job.stage = "获取弹幕"; }
                 String dmUrl = "https://api.bilibili.com/x/v1/dm/list.so?oid=" + cid + "&type=1";

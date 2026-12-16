@@ -17,12 +17,16 @@
   - 使用 Android 原生 `MediaExtractor` + `MediaMuxer` 无损混流 DASH 音视频（默认优先 H.264 保证手机端播放兼容性）。
   - 使用纯 Java 实现 WBI 签名、HTTP/1.1 本地服务与 ZXing 二维码生成，APK 体积控制在 1 MB 左右。
 
-## 平台支持路线
+## 平台支持
 
 | 平台 | 状态 | 说明 |
 |---|---|---|
 | 哔哩哔哩（Bilibili） | 已接入 | 投稿视频（BV / av / b23.tv）、多 P 批量、1080P+/4K 扫码解锁、弹幕 XML、字幕 SRT |
-| 抖音 / 小红书 / 快手 / 微博 / YouTube | 规划适配 | 已在界面与路由结构预留平台识别与适配器插槽 |
+| 抖音（Douyin） | 已接入 | 分享短链 / 长链解析、无水印原画 MP4 直链下载与在线预览 |
+| 小红书（Xiaohongshu） | 已接入 | `xhslink.com` / 笔记链接无水印视频提取（支持备用 Cookie） |
+| 快手（Kuaishou） | 已接入 | `v.kuaishou.com` / 短视频链接无水印提取（GraphQL + 页面状态双通道） |
+| 微博（Weibo） | 已接入 | `t.cn` / 微博正文 / 微博视频 `1034:...` 多清晰度 MP4 提取 |
+| YouTube | 已接入 | InnerTube 多客户端解析、自适应音视频流本地 `MediaMuxer` 无损混流 |
 
 ## 安装方式
 

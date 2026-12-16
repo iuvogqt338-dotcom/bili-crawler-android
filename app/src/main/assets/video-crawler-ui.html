@@ -892,14 +892,15 @@
         <div class="panel-inner">
           <div class="plat-strip" aria-label="平台适配状态">
             <div class="plat-pill ready"><i></i><span>哔哩哔哩</span><em>已接入</em></div>
-            <div class="plat-pill"><i></i><span>抖音</span><em>待适配</em></div>
-            <div class="plat-pill"><i></i><span>小红书</span><em>待适配</em></div>
-            <div class="plat-pill"><i></i><span>快手</span><em>待适配</em></div>
-            <div class="plat-pill"><i></i><span>YouTube</span><em>待适配</em></div>
+            <div class="plat-pill ready"><i></i><span>抖音</span><em>已接入</em></div>
+            <div class="plat-pill ready"><i></i><span>小红书</span><em>已接入</em></div>
+            <div class="plat-pill ready"><i></i><span>快手</span><em>已接入</em></div>
+            <div class="plat-pill ready"><i></i><span>微博</span><em>已接入</em></div>
+            <div class="plat-pill ready"><i></i><span>YouTube</span><em>已接入</em></div>
           </div>
 
           <div class="card paste-box">
-            <textarea id="raw" placeholder="粘贴视频分享文案、链接、b23.tv 短链或 BV 号（多条链接将自动拆分）"></textarea>
+            <textarea id="raw" placeholder="粘贴 B 站、抖音、小红书、快手、微博、YouTube 视频分享文案或链接"></textarea>
             <div class="chips" id="chips"></div>
             <div class="paste-foot">
               <div class="detect-line" id="live">等待链接</div>
@@ -1031,10 +1032,15 @@
                 <input id="cookie-input" type="password" autocomplete="off" placeholder="粘贴完整 Cookie 或 SESSDATA 值" />
               </div>
             </details>
-            <div class="future-slot">
-              <span>抖音 / 小红书 / 快手 / YouTube 登录适配器</span>
-              <span>预留插槽</span>
-            </div>
+            <details class="manual-details">
+              <summary>其他平台 Cookie（可选 · 遇到风控验证时填入）</summary>
+              <div style="display:grid;gap:8px;margin-top:10px">
+                <input id="dy-cookie-input" type="password" autocomplete="off" placeholder="抖音 Cookie（留空则免登录直连）" />
+                <input id="xhs-cookie-input" type="password" autocomplete="off" placeholder="小红书 web_session / Cookie（可选）" />
+                <input id="ks-cookie-input" type="password" autocomplete="off" placeholder="快手 Cookie（可选）" />
+                <input id="wb-cookie-input" type="password" autocomplete="off" placeholder="微博 Cookie（可选）" />
+              </div>
+            </details>
           </div>
 
           <div class="sec-head" style="margin-top:20px">
@@ -1139,11 +1145,11 @@
   const NAV_ORDER = ["collect", "queue", "library", "settings"];
   const RULES = [
     { id: "BL", name: "哔哩哔哩", ready: true, re: /bilibili|b23\.tv|bili2233/i, poster: "#1e293b" },
-    { id: "DY", name: "抖音", ready: false, re: /douyin|iesdouyin/i, poster: "#27272a" },
-    { id: "KS", name: "快手", ready: false, re: /kuaishou|gifshow/i, poster: "#27272a" },
-    { id: "XHS", name: "小红书", ready: false, re: /xhslink|xiaohongshu/i, poster: "#27272a" },
-    { id: "WB", name: "微博", ready: false, re: /weibo/i, poster: "#27272a" },
-    { id: "YT", name: "YouTube", ready: false, re: /youtube|youtu\.be/i, poster: "#27272a" }
+    { id: "DY", name: "抖音", ready: true, re: /douyin|iesdouyin/i, poster: "#27272a" },
+    { id: "KS", name: "快手", ready: true, re: /kuaishou|gifshow|chenzhongtech/i, poster: "#27272a" },
+    { id: "XHS", name: "小红书", ready: true, re: /xhslink|xiaohongshu/i, poster: "#27272a" },
+    { id: "WB", name: "微博", ready: true, re: /weibo|t\.cn/i, poster: "#27272a" },
+    { id: "YT", name: "YouTube", ready: true, re: /youtube|youtu\.be/i, poster: "#27272a" }
   ];
   const VIDEO_EXT = /\.(mp4|flv|mkv|webm|m4v|m4a)$/i;
   const $ = (s) => document.querySelector(s);
@@ -1828,10 +1834,21 @@
     };
     const cookie = $("#cookie-input").value.trim();
     if (cookie) patch.cookie = cookie;
+    const dyCk = $("#dy-cookie-input") ? $("#dy-cookie-input").value.trim() : "";
+    if (dyCk) patch.dy_cookie = dyCk;
+    const xhsCk = $("#xhs-cookie-input") ? $("#xhs-cookie-input").value.trim() : "";
+    if (xhsCk) patch.xhs_cookie = xhsCk;
+    const ksCk = $("#ks-cookie-input") ? $("#ks-cookie-input").value.trim() : "";
+    if (ksCk) patch.ks_cookie = ksCk;
+    const wbCk = $("#wb-cookie-input") ? $("#wb-cookie-input").value.trim() : "";
+    if (wbCk) patch.wb_cookie = wbCk;
     $("#settings-save").disabled = true;
     jpost("/api/settings", patch).then((r) => {
       if (!r || !r.ok) throw new Error((r && r.error) || "保存失败");
       $("#cookie-input").value = "";
+      ["#dy-cookie-input", "#xhs-cookie-input", "#ks-cookie-input", "#wb-cookie-input"].forEach((id) => {
+        if ($(id)) $(id).value = "";
+      });
       applySettings({ settings: r.settings || {}, login: r.login });
       if (state.health) {
         state.health.concurrency = Number((r.settings || {}).concurrency || 3);

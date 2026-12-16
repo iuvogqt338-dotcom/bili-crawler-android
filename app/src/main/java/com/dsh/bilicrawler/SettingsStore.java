@@ -82,7 +82,10 @@ public final class SettingsStore {
             try {
                 String raw = readText(settingsFile);
                 JSONObject obj = new JSONObject(raw);
-                for (String key : new String[]{"cookie", "dir", "quality", "kind", "codec", "name_tpl"}) {
+                for (String key : new String[]{
+                        "cookie", "dy_cookie", "xhs_cookie", "ks_cookie", "wb_cookie",
+                        "dir", "quality", "kind", "codec", "name_tpl"
+                }) {
                     if (obj.has(key)) {
                         def.put(key, obj.optString(key, def.optString(key)));
                     }
@@ -100,7 +103,10 @@ public final class SettingsStore {
             JSONObject cur = loadSettings();
             if (patch != null) {
                 try {
-                    for (String key : new String[]{"cookie", "dir", "quality", "kind", "codec", "name_tpl"}) {
+                    for (String key : new String[]{
+                        "cookie", "dy_cookie", "xhs_cookie", "ks_cookie", "wb_cookie",
+                        "dir", "quality", "kind", "codec", "name_tpl"
+                }) {
                         if (patch.has(key)) {
                             cur.put(key, patch.optString(key, "").trim());
                         }
@@ -121,6 +127,19 @@ public final class SettingsStore {
         String c = loadSettings().optString("cookie", "").trim();
         if (c.isEmpty()) return "";
         return c.contains("=") ? c : ("SESSDATA=" + c);
+    }
+
+    public String getPlatformCookie(String platId) {
+        if ("BL".equals(platId)) return getCookie();
+        String key;
+        switch (platId == null ? "" : platId) {
+            case "DY": key = "dy_cookie"; break;
+            case "XHS": key = "xhs_cookie"; break;
+            case "KS": key = "ks_cookie"; break;
+            case "WB": key = "wb_cookie"; break;
+            default: return "";
+        }
+        return loadSettings().optString(key, "").trim();
     }
 
     public String getEffectiveDir() {
@@ -189,6 +208,10 @@ public final class SettingsStore {
         JSONObject d = new JSONObject();
         try {
             d.put("cookie", "");
+            d.put("dy_cookie", "");
+            d.put("xhs_cookie", "");
+            d.put("ks_cookie", "");
+            d.put("wb_cookie", "");
             d.put("dir", "");
             d.put("quality", "1080P");
             d.put("kind", "video");
