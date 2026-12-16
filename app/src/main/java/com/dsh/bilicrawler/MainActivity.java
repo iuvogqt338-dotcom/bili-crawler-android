@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
@@ -13,14 +14,18 @@ import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.IBinder;
 import android.provider.Settings;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -28,7 +33,11 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 
 import org.json.JSONObject;
 
@@ -374,9 +383,9 @@ public final class MainActivity extends Activity {
                 break;
             case "YT":
                 title = "登录 / 验证 YouTube";
-                startUrl = "https://www.youtube.com/";
-                ua = BiliClient.UA_PC;
-                domains = new String[]{"https://www.youtube.com", "https://m.youtube.com"};
+                startUrl = "https://accounts.google.com/ServiceLogin?service=youtube&passive=true&continue=https%3A%2F%2Fm.youtube.com%2F";
+                ua = BiliClient.UA_MB;
+                domains = new String[]{"https://www.youtube.com", "https://m.youtube.com", "https://youtube.com"};
                 break;
             default:
                 title = "登录哔哩哔哩";
@@ -386,62 +395,147 @@ public final class MainActivity extends Activity {
                 break;
         }
 
+        boolean isNight = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int bgColor = Color.parseColor(isNight ? "#141415" : "#FAFAFA");
+        int barColor = Color.parseColor(isNight ? "#19191B" : "#FFFFFF");
+        int inkColor = Color.parseColor(isNight ? "#EDEDED" : "#171717");
+        int subColor = Color.parseColor(isNight ? "#A1A1A6" : "#525252");
+        int accentColor = Color.parseColor(isNight ? "#4CC38A" : "#16A34A");
+
+        Dialog dialog = new Dialog(this, isNight
+                ? android.R.style.Theme_Material_NoActionBar
+                : android.R.style.Theme_Material_Light_NoActionBar);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            dialog.getWindow().setStatusBarColor(barColor);
+        }
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setBackgroundColor(bgColor);
+        container.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        int padH = dp(14);
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setBackgroundColor(barColor);
+        topBar.setPadding(padH, dp(8), padH, dp(8));
+        topBar.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+
+        TextView titleView = new TextView(this);
+        titleView.setText(title);
+        titleView.setTextColor(inkColor);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
+        titleView.setLayoutParams(titleLp);
+
+        Button cancelBtn = new Button(this);
+        cancelBtn.setText("取消");
+        cancelBtn.setTextColor(subColor);
+        cancelBtn.setBackgroundColor(Color.TRANSPARENT);
+        cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        cancelBtn.setAllCaps(false);
+
+        Button saveBtn = new Button(this);
+        saveBtn.setText("完成并保存");
+        saveBtn.setTextColor(Color.WHITE);
+        saveBtn.setBackgroundColor(accentColor);
+        saveBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        saveBtn.setAllCaps(false);
+        saveBtn.setPadding(dp(14), 0, dp(14), 0);
+        LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
+        saveLp.leftMargin = dp(8);
+        saveBtn.setLayoutParams(saveLp);
+
+        topBar.addView(titleView);
+        topBar.addView(cancelBtn);
+        topBar.addView(saveBtn);
+
+        ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
+
         WebView loginWeb = new WebView(this);
+        loginWeb.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
         WebSettings ws = loginWeb.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setDatabaseEnabled(true);
+        ws.setUseWideViewPort(true);
+        ws.setLoadWithOverviewMode(true);
         ws.setUserAgentString(ua);
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(loginWeb, true);
+        loginWeb.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                progress.setProgress(newProgress);
+                progress.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
+            }
+        });
         loginWeb.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String scheme = request.getUrl().getScheme();
-                // Block deep-links (bilibili://, snssdk1128://, xhsdiscover://, etc.) from hijacking in-app login
                 return !"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme);
             }
         });
         loginWeb.loadUrl(startUrl);
 
-        loginWeb.setLayoutParams(new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                (int) (getResources().getDisplayMetrics().heightPixels * 0.72f)));
+        container.addView(topBar);
+        container.addView(progress);
+        container.addView(loginWeb);
+        dialog.setContentView(container);
 
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setView(loginWeb)
-                .setPositiveButton("完成并保存 Cookie", (d, w) -> {
-                    cm.flush();
-                    java.util.Map<String, String> jar = new java.util.LinkedHashMap<>();
-                    for (String dom : domains) {
-                        String raw = cm.getCookie(dom);
-                        if (raw == null || raw.isEmpty()) continue;
-                        for (String part : raw.split(";")) {
-                            String kv = part.trim();
-                            int eq = kv.indexOf('=');
-                            if (eq > 0) {
-                                jar.put(kv.substring(0, eq).trim(), kv.substring(eq + 1).trim());
-                            }
-                        }
+        cancelBtn.setOnClickListener(v -> {
+            loginWeb.destroy();
+            dialog.dismiss();
+        });
+        saveBtn.setOnClickListener(v -> {
+            cm.flush();
+            java.util.Map<String, String> jar = new java.util.LinkedHashMap<>();
+            for (String dom : domains) {
+                String raw = cm.getCookie(dom);
+                if (raw == null || raw.isEmpty()) continue;
+                for (String part : raw.split(";")) {
+                    String kv = part.trim();
+                    int eq = kv.indexOf('=');
+                    if (eq > 0) {
+                        jar.put(kv.substring(0, eq).trim(), kv.substring(eq + 1).trim());
                     }
-                    StringBuilder sb = new StringBuilder();
-                    for (java.util.Map.Entry<String, String> e : jar.entrySet()) {
-                        if (sb.length() > 0) sb.append("; ");
-                        sb.append(e.getKey()).append("=").append(e.getValue());
-                    }
-                    String merged = sb.toString();
-                    if (webView != null && pageLoaded) {
-                        webView.evaluateJavascript(
-                                "if(window.__onPlatformCookieSaved)window.__onPlatformCookieSaved("
-                                        + JSONObject.quote(id) + "," + JSONObject.quote(merged) + ");",
-                                null);
-                    }
-                    loginWeb.destroy();
-                })
-                .setNegativeButton("取消", (d, w) -> loginWeb.destroy())
-                .setOnCancelListener(d -> loginWeb.destroy())
-                .show();
+                }
+            }
+            StringBuilder sb = new StringBuilder();
+            for (java.util.Map.Entry<String, String> e : jar.entrySet()) {
+                if (sb.length() > 0) sb.append("; ");
+                sb.append(e.getKey()).append("=").append(e.getValue());
+            }
+            String merged = sb.toString();
+            if (webView != null && pageLoaded) {
+                webView.evaluateJavascript(
+                        "if(window.__onPlatformCookieSaved)window.__onPlatformCookieSaved("
+                                + JSONObject.quote(id) + "," + JSONObject.quote(merged) + ");",
+                        null);
+            }
+            loginWeb.destroy();
+            dialog.dismiss();
+        });
+        dialog.setOnCancelListener(d -> loginWeb.destroy());
+        dialog.show();
+    }
+
+    private int dp(int value) {
+        return Math.round(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
     }
 }

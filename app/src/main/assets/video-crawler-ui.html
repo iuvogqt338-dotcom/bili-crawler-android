@@ -238,7 +238,7 @@
     grid-template-columns: repeat(4, 1fr);
     padding: 4px;
     border-radius: 14px;
-    background: var(--raised);
+    background: var(--deep);
     border: 1px solid var(--line);
   }
   .nav-thumb {
@@ -248,7 +248,7 @@
     bottom: 4px;
     width: calc((100% - 8px) / 4);
     border-radius: 10px;
-    background: var(--card);
+    background: var(--raised);
     border: 1px solid var(--line-strong);
     box-shadow: var(--shadow-thumb);
     will-change: transform;
@@ -256,6 +256,11 @@
     transition: transform var(--slide-dur) var(--ease);
     pointer-events: none;
   }
+  :root:not([data-theme="dark"]) .nav-thumb { background: #ffffff; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .nav-thumb { background: #2a2a2e; }
+  }
+  :root[data-theme="dark"] .nav-thumb { background: #2a2a2e; }
   .nav-btn {
     position: relative;
     z-index: 1;
