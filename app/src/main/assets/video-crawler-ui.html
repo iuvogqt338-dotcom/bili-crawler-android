@@ -9,7 +9,7 @@
     --bg: #fafafa;
     --deep: #f4f4f5;
     --card: #ffffff;
-    --raised: #f4f4f5;
+    --raised: #f0f0f2;
     --ink: #171717;
     --sub: #525252;
     --muted: #737373;
@@ -25,8 +25,10 @@
     --sans: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
     --mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --slide-dur: 460ms;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
+    --shadow-thumb: 0 2px 8px rgba(0, 0, 0, 0.08);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.14);
   }
 
   @media (prefers-color-scheme: dark) {
@@ -48,6 +50,7 @@
       --bad: #e5484d;
       --bad-soft: rgba(229, 72, 77, 0.14);
       --shadow-sm: none;
+      --shadow-thumb: 0 2px 8px rgba(0, 0, 0, 0.35);
       --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.45);
     }
   }
@@ -70,11 +73,12 @@
     --bad: #e5484d;
     --bad-soft: rgba(229, 72, 77, 0.14);
     --shadow-sm: none;
+    --shadow-thumb: 0 2px 8px rgba(0, 0, 0, 0.35);
     --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.45);
   }
 
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; padding: 0; min-height: 100%; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body {
     background: var(--bg);
@@ -84,13 +88,10 @@
     line-height: 1.5;
     font-weight: 400;
     line-break: strict;
-    transition: background-color 180ms var(--ease), color 180ms var(--ease);
+    transition: background-color 220ms var(--ease), color 220ms var(--ease);
   }
 
-  button, input, textarea, select {
-    font: inherit;
-    color: inherit;
-  }
+  button, input, textarea, select { font: inherit; color: inherit; }
   button { cursor: pointer; }
   button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
     outline: 2px solid var(--accent);
@@ -108,17 +109,16 @@
     flex: 0 0 18px;
   }
 
-  /* Shell */
+  /* App Shell */
   .shell {
-    min-height: 100dvh;
+    height: 100dvh;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
   }
 
   .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 15;
+    flex: 0 0 52px;
     height: 52px;
     padding: 0 16px;
     background: var(--bg);
@@ -126,6 +126,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    z-index: 15;
   }
 
   .brand {
@@ -148,7 +149,6 @@
     color: var(--ink);
   }
   .brand-mark svg { width: 15px; height: 15px; }
-
   .spacer { flex: 1; }
 
   .status-btn {
@@ -166,7 +166,7 @@
     gap: 8px;
     max-width: 58vw;
     box-shadow: var(--shadow-sm);
-    transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
+    transition: background-color 180ms var(--ease), border-color 180ms var(--ease);
   }
   .status-btn:hover { background: var(--raised); }
   .status-dot {
@@ -180,39 +180,86 @@
   .status-dot.bad { background: var(--bad); }
   .status-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  /* Main content */
-  .main {
-    flex: 1;
+  /* Sliding Viewport & Pages */
+  .viewport {
+    flex: 1 1 auto;
+    min-height: 0;
     width: 100%;
-    max-width: 920px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .pages-track {
+    display: flex;
+    height: 100%;
+    width: 100%;
+    will-change: transform;
+    transform: translate3d(calc(var(--idx, 0) * -100%), 0, 0);
+    transition: transform var(--slide-dur) var(--ease);
+  }
+  .pages-track.dragging {
+    transition: none;
+  }
+
+  .panel {
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    opacity: 0.45;
+    transform: scale(0.985);
+    transition: opacity var(--slide-dur) var(--ease), transform var(--slide-dur) var(--ease);
+  }
+  .panel.active {
+    opacity: 1;
+    transform: scale(1);
+  }
+  .panel-inner {
+    width: 100%;
+    max-width: 880px;
     margin: 0 auto;
-    padding: 16px 16px calc(80px + env(safe-area-inset-bottom));
+    padding: 16px 16px 28px;
   }
 
-  .panel { display: none; }
-  .panel.active { display: block; animation: panelIn 200ms var(--ease); }
-  @keyframes panelIn {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: none; }
-  }
-
-  /* Bottom navigation */
-  .nav {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 20;
+  /* Sliding Rail Navigation Bar */
+  .nav-wrap {
+    flex: 0 0 auto;
     background: var(--card);
     border-top: 1px solid var(--line);
-    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    z-index: 20;
+  }
+  .nav-rail {
+    position: relative;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
+    padding: 4px;
+    border-radius: 14px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+  }
+  .nav-thumb {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    bottom: 4px;
+    width: calc((100% - 8px) / 4);
+    border-radius: 10px;
+    background: var(--card);
+    border: 1px solid var(--line-strong);
+    box-shadow: var(--shadow-thumb);
+    will-change: transform;
+    transform: translate3d(calc(var(--idx, 0) * 100%), 0, 0);
+    transition: transform var(--slide-dur) var(--ease);
+    pointer-events: none;
   }
   .nav-btn {
     position: relative;
-    height: 52px;
+    z-index: 1;
+    height: 46px;
     border: 0;
     background: transparent;
     border-radius: 10px;
@@ -221,18 +268,17 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 2px;
     font-size: 11px;
     font-weight: 500;
-    transition: color 140ms var(--ease), background-color 140ms var(--ease);
+    transition: color 280ms var(--ease);
   }
-  .nav-btn:hover { background: var(--raised); color: var(--sub); }
-  .nav-btn.on { color: var(--ink); background: var(--raised); }
+  .nav-btn.on { color: var(--ink); font-weight: 600; }
   .nav-btn.on svg.ico { color: var(--accent-ink); }
   .nav-badge {
     position: absolute;
-    top: 6px;
-    right: calc(50% - 18px);
+    top: 4px;
+    right: calc(50% - 20px);
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
@@ -249,19 +295,30 @@
   .nav-badge[hidden] { display: none; }
 
   @media (min-width: 860px) {
-    .shell { display: grid; grid-template-columns: 240px 1fr; grid-template-rows: 56px 1fr; }
+    .shell { display: grid; grid-template-columns: 236px 1fr; grid-template-rows: 56px 1fr; }
     .topbar { grid-column: 1 / -1; height: 56px; padding: 0 24px; }
-    .nav {
-      position: sticky;
-      top: 56px;
-      height: calc(100dvh - 56px);
+    .nav-wrap {
+      grid-row: 2;
+      grid-column: 1;
       border-top: 0;
       border-right: 1px solid var(--line);
       background: var(--deep);
+      padding: 16px 12px;
+    }
+    .nav-rail {
       display: flex;
       flex-direction: column;
-      padding: 16px 12px;
       gap: 4px;
+      padding: 4px;
+    }
+    .nav-thumb {
+      top: 4px;
+      left: 4px;
+      right: 4px;
+      bottom: auto;
+      width: auto;
+      height: 40px;
+      transform: translate3d(0, calc(var(--idx, 0) * 44px), 0);
     }
     .nav-btn {
       height: 40px;
@@ -272,7 +329,8 @@
       font-size: 14px;
     }
     .nav-badge { position: static; margin-left: auto; }
-    .main { padding: 24px 32px 48px; }
+    .viewport { grid-row: 2; grid-column: 2; }
+    .panel-inner { padding: 24px 32px 48px; }
   }
 
   /* Common components */
@@ -320,25 +378,12 @@
     justify-content: center;
     gap: 6px;
     white-space: nowrap;
-    transition: background-color 140ms var(--ease), border-color 140ms var(--ease), transform 120ms var(--ease);
+    transition: background-color 160ms var(--ease), border-color 160ms var(--ease), transform 140ms var(--ease);
   }
   .btn:hover { border-color: var(--line-strong); }
   .btn:active { transform: scale(0.98); }
-  .btn.pri {
-    background: var(--pri-bg);
-    color: var(--pri-ink);
-    border-color: transparent;
-  }
-  .btn.accent {
-    background: var(--accent);
-    color: #ffffff;
-    border-color: transparent;
-  }
-  .btn.danger {
-    color: var(--bad);
-    background: transparent;
-    border-color: var(--line);
-  }
+  .btn.pri { background: var(--pri-bg); color: var(--pri-ink); border-color: transparent; }
+  .btn.danger { color: var(--bad); background: transparent; border-color: var(--line); }
   .btn.danger:hover { background: var(--bad-soft); border-color: transparent; }
   .btn.sm { height: 32px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
   .btn:disabled { opacity: 0.45; cursor: default; transform: none; }
@@ -350,7 +395,7 @@
     border: 1px solid var(--line);
     padding: 0 12px;
     font-size: 14px;
-    transition: border-color 140ms var(--ease);
+    transition: border-color 160ms var(--ease);
   }
   input[type="text"], input[type="search"], input[type="password"], select { height: 38px; }
   input:focus, textarea:focus, select:focus { border-color: var(--line-strong); outline: none; }
@@ -399,17 +444,12 @@
 
   /* Collect input card */
   .paste-box textarea {
-    min-height: 88px;
+    min-height: 84px;
     padding: 12px;
     resize: vertical;
     line-height: 1.5;
   }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 8px;
-  }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .chips:empty { display: none; }
   .chip, .pchip {
     height: 32px;
@@ -426,16 +466,8 @@
     white-space: nowrap;
     flex: 0 0 auto;
   }
-  .chip.on, .pchip.on {
-    background: var(--pri-bg);
-    color: var(--pri-ink);
-    border-color: transparent;
-  }
-  .pchip.all-p {
-    border-color: var(--accent);
-    color: var(--accent-ink);
-    background: var(--accent-soft);
-  }
+  .chip.on, .pchip.on { background: var(--pri-bg); color: var(--pri-ink); border-color: transparent; }
+  .pchip.all-p { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
 
   .paste-foot {
     margin-top: 12px;
@@ -455,32 +487,39 @@
     white-space: nowrap;
   }
   .detect-line strong { color: var(--accent-ink); font-weight: 600; }
-  .paste-actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
+  .paste-actions { display: flex; gap: 8px; flex-wrap: wrap; }
   @media (max-width: 520px) {
     .paste-actions { width: 100%; display: grid; grid-template-columns: repeat(2, 1fr); }
     .paste-actions .btn { height: 40px; }
   }
 
   /* Result Media Ticket */
-  .result { margin-top: 16px; display: none; }
-  .result.show { display: block; animation: panelIn 220ms var(--ease); }
+  .result {
+    margin-top: 14px;
+    opacity: 0;
+    transform: translateY(10px);
+    display: none;
+  }
+  .result.show {
+    display: block;
+    animation: fadeSlideUp 380ms var(--ease) forwards;
+  }
+  @keyframes fadeSlideUp {
+    to { opacity: 1; transform: none; }
+  }
 
   .media-stage {
     position: relative;
     aspect-ratio: var(--ratio, 16 / 9);
-    max-height: 54vh;
+    max-height: 52vh;
     width: 100%;
-    background: var(--deep);
+    background: #111113;
     border-radius: 10px;
     overflow: hidden;
     border: 1px solid var(--line);
   }
   .media-stage.portrait {
-    width: min(100%, calc(54vh * var(--ar, 0.5625)));
+    width: min(100%, calc(52vh * var(--ar, 0.5625)));
     margin-inline: auto;
   }
   .media-poster {
@@ -492,7 +531,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, rgba(0,0,0,0) 45%, rgba(0,0,0,0.58));
+    background: linear-gradient(180deg, rgba(0,0,0,0) 45%, rgba(0,0,0,0.60));
   }
   .media-stage.has-video .media-poster,
   .media-stage.has-video .stage-play,
@@ -502,7 +541,7 @@
     position: absolute;
     top: 10px;
     right: 10px;
-    z-index: 2;
+    z-index: 4;
     padding: 3px 8px;
     border-radius: 6px;
     background: rgba(15, 15, 16, 0.72);
@@ -510,6 +549,7 @@
     font-family: var(--mono);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
+    pointer-events: none;
   }
   .stage-tc {
     position: absolute;
@@ -527,31 +567,37 @@
     top: 50%;
     transform: translate(-50%, -50%);
     z-index: 2;
-    width: 52px;
-    height: 52px;
-    border-radius: 26px;
+    width: 54px;
+    height: 54px;
+    border-radius: 27px;
     border: 1px solid rgba(255, 255, 255, 0.25);
     background: rgba(23, 23, 23, 0.78);
     color: #ffffff;
     display: grid;
     place-items: center;
+    transition: transform 160ms var(--ease), background-color 160ms var(--ease);
   }
+  .stage-play:active { transform: translate(-50%, -50%) scale(0.94); }
   .stage-play svg { width: 20px; height: 20px; margin-left: 2px; }
+  .preview-hint {
+    position: absolute;
+    left: 50%;
+    top: calc(50% + 36px);
+    transform: translateX(-50%);
+    z-index: 2;
+    color: rgba(255, 255, 255, 0.88);
+    font-size: 11px;
+    background: rgba(15, 15, 16, 0.56);
+    padding: 2px 8px;
+    border-radius: 6px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .media-stage.has-video .preview-hint { display: none; }
 
   .ticket-meta { margin-top: 14px; }
-  .ticket-title {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 600;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
-  }
-  .ticket-by {
-    margin: 4px 0 0;
-    font-size: 13px;
-    color: var(--sub);
-    overflow-wrap: anywhere;
-  }
+  .ticket-title { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+  .ticket-by { margin: 4px 0 0; font-size: 13px; color: var(--sub); overflow-wrap: anywhere; }
   .ticket-desc {
     margin: 8px 0 0;
     font-size: 13px;
@@ -561,22 +607,10 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-
-  .pages-row {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    margin-top: 12px;
-    padding-bottom: 2px;
-  }
+  .pages-row { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
   .pages-row:empty { display: none; }
 
-  .qual-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 14px;
-  }
+  .qual-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   .qbtn {
     height: 34px;
     padding: 0 12px;
@@ -590,11 +624,7 @@
     align-items: center;
     gap: 6px;
   }
-  .qbtn.on {
-    background: var(--pri-bg);
-    color: var(--pri-ink);
-    border-color: transparent;
-  }
+  .qbtn.on { background: var(--pri-bg); color: var(--pri-ink); border-color: transparent; }
   .qbtn em { font-style: normal; font-size: 11px; opacity: 0.75; }
   .qbtn:disabled { opacity: 0.45; cursor: default; }
 
@@ -607,11 +637,9 @@
     gap: 12px;
   }
   .save-grid .full { grid-column: 1 / -1; }
-  @media (max-width: 560px) {
-    .save-grid { grid-template-columns: 1fr; }
-  }
+  @media (max-width: 560px) { .save-grid { grid-template-columns: 1fr; } }
 
-  /* Inline active job preview on collect tab */
+  /* Inline active job preview */
   .mini-job {
     margin-top: 12px;
     padding: 12px 14px;
@@ -621,39 +649,14 @@
     box-shadow: var(--shadow-sm);
   }
   .mini-job[hidden] { display: none; }
-  .mini-job-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: 13px;
-  }
+  .mini-job-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
   .mini-job-top strong { font-weight: 600; }
   .mini-job-pct { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--accent-ink); }
-  .track {
-    margin-top: 8px;
-    height: 6px;
-    border-radius: 3px;
-    background: var(--raised);
-    overflow: hidden;
-  }
-  .track i {
-    display: block;
-    height: 100%;
-    width: 0;
-    background: var(--accent);
-    transition: width 280ms var(--ease);
-  }
+  .track { margin-top: 8px; height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+  .track i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 280ms var(--ease); }
   .track.bad i { background: var(--bad); }
-  .mini-job-sub {
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--muted);
-    font-family: var(--mono);
-    overflow-wrap: anywhere;
-  }
+  .mini-job-sub { margin-top: 6px; font-size: 12px; color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; }
 
-  /* Error / miss card */
   .miss-box {
     margin-top: 12px;
     padding: 16px;
@@ -674,69 +677,42 @@
     box-shadow: var(--shadow-sm);
   }
   .job-card + .job-card { margin-top: 10px; }
-  .job-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .job-title {
-    font-weight: 600;
-    font-size: 14px;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
-  }
-  .job-pct {
-    font-family: var(--mono);
-    font-size: 14px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    color: var(--accent-ink);
-    flex: 0 0 auto;
-  }
+  .job-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .job-title { font-weight: 600; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+  .job-pct { font-family: var(--mono); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent-ink); flex: 0 0 auto; }
   .job-card.bad .job-pct { color: var(--bad); }
-  .job-meta {
-    margin-top: 6px;
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-  }
-  .job-acts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 10px;
-  }
-  .job-log {
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
-    font-size: 12px;
-    color: var(--sub);
-  }
+  .job-meta { margin-top: 6px; font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .job-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .job-log { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--sub); }
   .job-log summary { cursor: pointer; color: var(--bad); }
-  .job-log pre {
-    margin: 6px 0 0;
-    max-height: 140px;
-    overflow: auto;
-    font-family: var(--mono);
-    font-size: 11px;
-    white-space: pre-wrap;
-  }
+  .job-log pre { margin: 6px 0 0; max-height: 140px; overflow: auto; font-family: var(--mono); font-size: 11px; white-space: pre-wrap; }
 
   /* Library Tab */
   .seg-tabs {
+    position: relative;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 4px;
     padding: 4px;
     border-radius: 10px;
     background: var(--raised);
     border: 1px solid var(--line);
   }
+  .seg-thumb {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    bottom: 4px;
+    width: calc((100% - 8px) / 3);
+    border-radius: 7px;
+    background: var(--card);
+    box-shadow: var(--shadow-sm);
+    transform: translate3d(calc(var(--seg-idx, 0) * 100%), 0, 0);
+    transition: transform 340ms var(--ease);
+    pointer-events: none;
+  }
   .seg-tabs button {
+    position: relative;
+    z-index: 1;
     height: 32px;
     border: 0;
     border-radius: 7px;
@@ -744,17 +720,11 @@
     color: var(--sub);
     font-size: 13px;
     font-weight: 500;
+    transition: color 220ms var(--ease);
   }
-  .seg-tabs button.on {
-    background: var(--card);
-    color: var(--ink);
-    box-shadow: var(--shadow-sm);
-  }
-  .lib-tools {
-    margin-top: 12px;
-    display: flex;
-    gap: 8px;
-  }
+  .seg-tabs button.on { color: var(--ink); }
+
+  .lib-tools { margin-top: 12px; display: flex; gap: 8px; }
   .lib-tools input { flex: 1; min-width: 0; }
   .lib-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
   .lib-row {
@@ -764,26 +734,9 @@
     padding: 12px 14px;
     box-shadow: var(--shadow-sm);
   }
-  .lib-row-t {
-    font-weight: 600;
-    font-size: 14px;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
-  }
-  .lib-row-s {
-    margin-top: 4px;
-    font-size: 12px;
-    color: var(--muted);
-    font-family: var(--mono);
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-  }
-  .lib-row-acts {
-    margin-top: 10px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
+  .lib-row-t { font-weight: 600; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+  .lib-row-s { margin-top: 4px; font-size: 12px; color: var(--muted); font-family: var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .lib-row-acts { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
 
   .empty-state {
     padding: 40px 16px;
@@ -795,7 +748,7 @@
     background: var(--card);
   }
 
-  /* Accounts & Settings Tab */
+  /* Accounts & Settings */
   .acct-card {
     display: flex;
     align-items: center;
@@ -820,23 +773,9 @@
   .acct-info { min-width: 0; flex: 1; }
   .acct-info strong { display: block; font-size: 14px; font-weight: 600; }
   .acct-info small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .acct-acts {
-    margin-top: 12px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .manual-details {
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid var(--line);
-  }
-  .manual-details summary {
-    cursor: pointer;
-    font-size: 13px;
-    color: var(--sub);
-    font-weight: 500;
-  }
+  .acct-acts { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .manual-details { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .manual-details summary { cursor: pointer; font-size: 13px; color: var(--sub); font-weight: 500; }
   .future-slot {
     margin-top: 12px;
     padding: 10px 12px;
@@ -850,24 +789,27 @@
     gap: 8px;
   }
   .setting-row + .setting-row { margin-top: 14px; }
-  .settings-save-bar {
-    margin-top: 16px;
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
+  .settings-save-bar { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
 
-  /* Sheets & Player Modal */
+  /* Sheets & Player Modal (Smooth Animated) */
   .sheet {
     position: fixed;
     inset: 0;
     z-index: 40;
-    background: rgba(0, 0, 0, 0.55);
-    display: none;
+    background: rgba(0, 0, 0, 0);
+    display: flex;
     align-items: flex-end;
     justify-content: center;
+    pointer-events: none;
+    visibility: hidden;
+    transition: background-color 340ms var(--ease), visibility 0s linear 340ms;
   }
-  .sheet.show { display: flex; }
+  .sheet.show {
+    pointer-events: auto;
+    visibility: visible;
+    background: rgba(0, 0, 0, 0.55);
+    transition: background-color 340ms var(--ease), visibility 0s linear 0s;
+  }
   .sheet-card {
     width: min(560px, 100%);
     max-height: 88dvh;
@@ -877,42 +819,31 @@
     border-radius: 16px 16px 0 0;
     padding: 18px 16px calc(20px + env(safe-area-inset-bottom));
     box-shadow: var(--shadow-lg);
+    transform: translate3d(0, 32px, 0);
+    opacity: 0;
+    transition: transform 360ms var(--ease), opacity 280ms var(--ease);
+  }
+  .sheet.show .sheet-card {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
   }
   @media (min-width: 720px) {
     .sheet { align-items: center; }
     .sheet-card { border-radius: 16px; border: 1px solid var(--line); padding: 20px; }
   }
-  .sheet-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 12px;
-  }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
   .sheet-head h3 { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-  .kv {
-    display: grid;
-    grid-template-columns: 84px 1fr;
-    gap: 8px 12px;
-    margin: 0;
-    font-size: 13px;
-  }
+  .kv { display: grid; grid-template-columns: 84px 1fr; gap: 8px 12px; margin: 0; font-size: 13px; }
   .kv dt { color: var(--muted); }
   .kv dd { margin: 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
-  .player-video {
-    width: 100%;
-    max-height: 62dvh;
-    background: #000000;
-    border-radius: 10px;
-    display: block;
-  }
+  .player-video { width: 100%; max-height: 62dvh; background: #000000; border-radius: 10px; display: block; }
 
   /* Toast */
   .toast {
     position: fixed;
     left: 16px;
     right: 16px;
-    bottom: calc(68px + env(safe-area-inset-bottom));
+    bottom: calc(80px + env(safe-area-inset-bottom));
     margin: 0 auto;
     max-width: 440px;
     background: var(--ink);
@@ -926,14 +857,12 @@
     transform: translateY(10px);
     pointer-events: none;
     z-index: 50;
-    transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+    transition: opacity 220ms var(--ease), transform 220ms var(--ease);
   }
   .toast.show { opacity: 1; transform: none; }
   .toast.ok { background: var(--accent); color: #ffffff; }
   .toast.bad { background: var(--bad); color: #ffffff; }
-  @media (min-width: 860px) {
-    .toast { bottom: 20px; }
-  }
+  @media (min-width: 860px) { .toast { bottom: 20px; } }
 </style>
 </head>
 <body>
@@ -956,212 +885,228 @@
     </button>
   </header>
 
-  <nav class="nav" id="nav" aria-label="主导航">
-    <button type="button" class="nav-btn on" data-nav="collect">
-      <svg class="ico" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-      <span>采集</span>
-    </button>
-    <button type="button" class="nav-btn" data-nav="queue">
-      <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      <span>队列</span>
-      <span class="nav-badge" id="nav-queue-badge" hidden>0</span>
-    </button>
-    <button type="button" class="nav-btn" data-nav="library">
-      <svg class="ico" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 16 12 10 15 10 9"/></svg>
-      <span>片库</span>
-    </button>
-    <button type="button" class="nav-btn" data-nav="settings">
-      <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      <span>设置</span>
-    </button>
-  </nav>
+  <div class="viewport" id="viewport">
+    <div class="pages-track" id="pages-track">
+      <!-- Page 0: 采集 -->
+      <section class="panel active" id="panel-collect">
+        <div class="panel-inner">
+          <div class="plat-strip" aria-label="平台适配状态">
+            <div class="plat-pill ready"><i></i><span>哔哩哔哩</span><em>已接入</em></div>
+            <div class="plat-pill"><i></i><span>抖音</span><em>待适配</em></div>
+            <div class="plat-pill"><i></i><span>小红书</span><em>待适配</em></div>
+            <div class="plat-pill"><i></i><span>快手</span><em>待适配</em></div>
+            <div class="plat-pill"><i></i><span>YouTube</span><em>待适配</em></div>
+          </div>
 
-  <main class="main">
-    <!-- Tab 1: 采集 -->
-    <section class="panel active" id="panel-collect">
-      <div class="plat-strip" aria-label="平台适配状态">
-        <div class="plat-pill ready"><i></i><span>哔哩哔哩</span><em>已接入</em></div>
-        <div class="plat-pill"><i></i><span>抖音</span><em>待适配</em></div>
-        <div class="plat-pill"><i></i><span>小红书</span><em>待适配</em></div>
-        <div class="plat-pill"><i></i><span>快手</span><em>待适配</em></div>
-        <div class="plat-pill"><i></i><span>YouTube</span><em>待适配</em></div>
-      </div>
+          <div class="card paste-box">
+            <textarea id="raw" placeholder="粘贴视频分享文案、链接、b23.tv 短链或 BV 号（多条链接将自动拆分）"></textarea>
+            <div class="chips" id="chips"></div>
+            <div class="paste-foot">
+              <div class="detect-line" id="live">等待链接</div>
+              <div class="paste-actions">
+                <button class="btn" id="paste" type="button">粘贴</button>
+                <button class="btn" id="sample" type="button">示例</button>
+                <button class="btn" id="batch-add" type="button" disabled>全部入队</button>
+                <button class="btn pri" id="parse" type="button">解析</button>
+              </div>
+            </div>
+          </div>
 
-      <div class="card paste-box">
-        <textarea id="raw" placeholder="粘贴视频分享文案、链接、b23.tv 短链或 BV 号（多条链接将自动拆分）"></textarea>
-        <div class="chips" id="chips"></div>
-        <div class="paste-foot">
-          <div class="detect-line" id="live">等待链接</div>
-          <div class="paste-actions">
-            <button class="btn" id="paste" type="button">粘贴</button>
-            <button class="btn" id="sample" type="button">示例</button>
-            <button class="btn" id="batch-add" type="button" disabled>全部入队</button>
-            <button class="btn pri" id="parse" type="button">解析</button>
+          <div class="miss-box" id="miss" hidden></div>
+
+          <div class="card result" id="result">
+            <div class="media-stage" id="screen">
+              <div class="media-poster"></div>
+              <span class="stage-badge" id="edge">BL</span>
+              <button class="stage-play" id="play" type="button" aria-label="预览播放">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              </button>
+              <span class="preview-hint" id="preview-hint">点击在线预览</span>
+              <span class="stage-tc" id="tc">00:00</span>
+            </div>
+
+            <div class="ticket-meta">
+              <h2 class="ticket-title" id="title">未命名</h2>
+              <p class="ticket-by" id="byline"></p>
+              <p class="ticket-desc" id="desc" hidden></p>
+              <div class="pages-row" id="pages"></div>
+              <div class="qual-grid" id="quals"></div>
+            </div>
+
+            <div class="save-grid">
+              <div>
+                <label class="field-label" for="download-kind">下载内容</label>
+                <select id="download-kind">
+                  <option value="video">视频 + 音频（MP4）</option>
+                  <option value="audio">仅音频（M4A）</option>
+                  <option value="cover">仅封面（JPG）</option>
+                  <option value="danmaku">弹幕（XML）</option>
+                  <option value="subtitle">字幕（SRT）</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="fname">文件名</label>
+                <input id="fname" type="text" />
+              </div>
+              <div class="full">
+                <label class="field-label" for="dir">保存目录</label>
+                <input id="dir" type="text" placeholder="默认下载目录" />
+              </div>
+              <div class="full" style="display:flex;justify-content:flex-end;gap:8px;">
+                <button class="btn pri" id="save" type="button">保存到片匣</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="mini-job" id="mini-job" hidden>
+            <div class="mini-job-top">
+              <strong id="mini-job-stage">排队中</strong>
+              <span class="mini-job-pct" id="mini-job-pct">0%</span>
+            </div>
+            <div class="track" id="mini-job-track"><i></i></div>
+            <div class="mini-job-sub" id="mini-job-sub"></div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div class="miss-box" id="miss" hidden></div>
-
-      <div class="card result" id="result">
-        <div class="media-stage" id="screen">
-          <div class="media-poster"></div>
-          <span class="stage-badge" id="edge">BL</span>
-          <button class="stage-play" id="play" type="button" aria-label="播放">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-          </button>
-          <span class="stage-tc" id="tc">00:00</span>
-        </div>
-
-        <div class="ticket-meta">
-          <h2 class="ticket-title" id="title">未命名</h2>
-          <p class="ticket-by" id="byline"></p>
-          <p class="ticket-desc" id="desc" hidden></p>
-          <div class="pages-row" id="pages"></div>
-          <div class="qual-grid" id="quals"></div>
-        </div>
-
-        <div class="save-grid">
-          <div>
-            <label class="field-label" for="download-kind">下载内容</label>
-            <select id="download-kind">
-              <option value="video">视频 + 音频（MP4）</option>
-              <option value="audio">仅音频（M4A）</option>
-              <option value="cover">仅封面（JPG）</option>
-              <option value="danmaku">弹幕（XML）</option>
-              <option value="subtitle">字幕（SRT）</option>
-            </select>
+      <!-- Page 1: 队列 -->
+      <section class="panel" id="panel-queue">
+        <div class="panel-inner">
+          <div class="sec-head">
+            <h2 class="sec-title">下载队列</h2>
+            <span class="sec-meta" id="queue-meta">0 个进行中</span>
           </div>
-          <div>
-            <label class="field-label" for="fname">文件名</label>
-            <input id="fname" type="text" />
-          </div>
-          <div class="full">
-            <label class="field-label" for="dir">保存目录</label>
-            <input id="dir" type="text" placeholder="默认下载目录" />
-          </div>
-          <div class="full" style="display:flex;justify-content:flex-end;gap:8px;">
-            <button class="btn pri" id="save" type="button">保存到片匣</button>
+          <div id="queue-container">
+            <div class="empty-state">当前没有下载任务</div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div class="mini-job" id="mini-job" hidden>
-        <div class="mini-job-top">
-          <strong id="mini-job-stage">排队中</strong>
-          <span class="mini-job-pct" id="mini-job-pct">0%</span>
-        </div>
-        <div class="track" id="mini-job-track"><i></i></div>
-        <div class="mini-job-sub" id="mini-job-sub"></div>
-      </div>
-    </section>
-
-    <!-- Tab 2: 队列 -->
-    <section class="panel" id="panel-queue">
-      <div class="sec-head">
-        <h2 class="sec-title">下载队列</h2>
-        <span class="sec-meta" id="queue-meta">0 个进行中</span>
-      </div>
-      <div id="queue-container">
-        <div class="empty-state">当前没有下载任务</div>
-      </div>
-    </section>
-
-    <!-- Tab 3: 片库 -->
-    <section class="panel" id="panel-library">
-      <div class="sec-head">
-        <h2 class="sec-title">本地片库</h2>
-        <span class="sec-meta" id="lib-count">0 项</span>
-      </div>
-      <div class="seg-tabs" id="lib-tabs">
-        <button type="button" class="on" data-tab="library">本地文件</button>
-        <button type="button" data-tab="history">下载记录</button>
-        <button type="button" data-tab="recent">近期解析</button>
-      </div>
-      <div class="lib-tools">
-        <input id="side-q" type="search" placeholder="筛选标题或文件名" />
-        <button class="btn" id="side-refresh" type="button">刷新</button>
-        <button class="btn danger" id="side-clear" type="button" hidden>清空</button>
-      </div>
-      <div class="lib-list" id="side"></div>
-    </section>
-
-    <!-- Tab 4: 账号与设置 -->
-    <section class="panel" id="panel-settings">
-      <div class="sec-head">
-        <h2 class="sec-title">账号接入</h2>
-        <span class="sec-meta">多平台扩展中</span>
-      </div>
-      <div class="card">
-        <div class="acct-card">
-          <div class="acct-mark">B</div>
-          <div class="acct-info">
-            <strong id="login-title">正在检测登录状态</strong>
-            <small id="login-sub">哔哩哔哩 · 解锁 1080P 及以上画质</small>
+      <!-- Page 2: 片库 -->
+      <section class="panel" id="panel-library">
+        <div class="panel-inner">
+          <div class="sec-head">
+            <h2 class="sec-title">本地片库</h2>
+            <span class="sec-meta" id="lib-count">0 项</span>
           </div>
-          <i class="status-dot" id="login-indicator"></i>
-        </div>
-        <div class="acct-acts">
-          <button class="btn pri" id="web-login-start" type="button">扫码登录 B 站</button>
-          <button class="btn" id="login-refresh" type="button">刷新状态</button>
-          <button class="btn danger" id="login-logout" type="button" hidden>退出登录</button>
-        </div>
-        <details class="manual-details">
-          <summary>手动填入 Cookie</summary>
-          <div style="margin-top:10px">
-            <input id="cookie-input" type="password" autocomplete="off" placeholder="粘贴完整 Cookie 或 SESSDATA 值" />
+          <div class="seg-tabs" id="lib-tabs">
+            <div class="seg-thumb" id="seg-thumb"></div>
+            <button type="button" class="on" data-tab="library" data-sidx="0">本地文件</button>
+            <button type="button" data-tab="history" data-sidx="1">下载记录</button>
+            <button type="button" data-tab="recent" data-sidx="2">近期解析</button>
           </div>
-        </details>
-        <div class="future-slot">
-          <span>抖音 / 小红书 / 快手 / YouTube 登录适配器</span>
-          <span>预留插槽</span>
+          <div class="lib-tools">
+            <input id="side-q" type="search" placeholder="筛选标题或文件名" />
+            <button class="btn" id="side-refresh" type="button">刷新</button>
+            <button class="btn danger" id="side-clear" type="button" hidden>清空</button>
+          </div>
+          <div class="lib-list" id="side"></div>
         </div>
-      </div>
+      </section>
 
-      <div class="sec-head" style="margin-top:20px">
-        <h2 class="sec-title">外观与下载</h2>
-      </div>
-      <div class="card">
-        <div class="setting-row">
-          <label class="field-label" for="settings-theme">界面主题</label>
-          <select id="settings-theme">
-            <option value="auto">跟随系统（自动日夜切换）</option>
-            <option value="light">浅色模式</option>
-            <option value="dark">深色模式</option>
-          </select>
+      <!-- Page 3: 账号与设置 -->
+      <section class="panel" id="panel-settings">
+        <div class="panel-inner">
+          <div class="sec-head">
+            <h2 class="sec-title">账号接入</h2>
+            <span class="sec-meta">多平台扩展中</span>
+          </div>
+          <div class="card">
+            <div class="acct-card">
+              <div class="acct-mark">B</div>
+              <div class="acct-info">
+                <strong id="login-title">正在检测登录状态</strong>
+                <small id="login-sub">哔哩哔哩 · 解锁 1080P 及以上画质</small>
+              </div>
+              <i class="status-dot" id="login-indicator"></i>
+            </div>
+            <div class="acct-acts">
+              <button class="btn pri" id="web-login-start" type="button">扫码登录 B 站</button>
+              <button class="btn" id="login-refresh" type="button">刷新状态</button>
+              <button class="btn danger" id="login-logout" type="button" hidden>退出登录</button>
+            </div>
+            <details class="manual-details">
+              <summary>手动填入 Cookie</summary>
+              <div style="margin-top:10px">
+                <input id="cookie-input" type="password" autocomplete="off" placeholder="粘贴完整 Cookie 或 SESSDATA 值" />
+              </div>
+            </details>
+            <div class="future-slot">
+              <span>抖音 / 小红书 / 快手 / YouTube 登录适配器</span>
+              <span>预留插槽</span>
+            </div>
+          </div>
+
+          <div class="sec-head" style="margin-top:20px">
+            <h2 class="sec-title">外观与下载</h2>
+          </div>
+          <div class="card">
+            <div class="setting-row">
+              <label class="field-label" for="settings-theme">界面主题</label>
+              <select id="settings-theme">
+                <option value="auto">跟随系统（自动日夜切换）</option>
+                <option value="light">浅色模式</option>
+                <option value="dark">深色模式</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <label class="field-label" for="settings-dir">默认保存目录</label>
+              <input id="settings-dir" type="text" placeholder="使用应用默认目录" />
+            </div>
+            <div class="setting-row">
+              <label class="field-label" for="settings-concurrency">同时下载数量</label>
+              <select id="settings-concurrency">
+                <option value="1">1 个任务</option>
+                <option value="2">2 个任务</option>
+                <option value="3">3 个任务</option>
+                <option value="4">4 个任务</option>
+                <option value="5">5 个任务</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <label class="field-label" for="settings-codec">视频编码偏好</label>
+              <select id="settings-codec">
+                <option value="avc">H.264 兼容优先（手机直接播放最稳）</option>
+                <option value="hevc">HEVC 体积优先</option>
+              </select>
+            </div>
+            <div class="settings-save-bar">
+              <button class="btn pri" id="settings-save" type="button">保存设置</button>
+              <button class="btn" id="open-diag" type="button">查看运行诊断</button>
+            </div>
+          </div>
         </div>
-        <div class="setting-row">
-          <label class="field-label" for="settings-dir">默认保存目录</label>
-          <input id="settings-dir" type="text" placeholder="使用应用默认目录" />
-        </div>
-        <div class="setting-row">
-          <label class="field-label" for="settings-concurrency">同时下载数量</label>
-          <select id="settings-concurrency">
-            <option value="1">1 个任务</option>
-            <option value="2">2 个任务</option>
-            <option value="3">3 个任务</option>
-            <option value="4">4 个任务</option>
-            <option value="5">5 个任务</option>
-          </select>
-        </div>
-        <div class="setting-row">
-          <label class="field-label" for="settings-codec">视频编码偏好</label>
-          <select id="settings-codec">
-            <option value="avc">H.264 兼容优先（手机直接播放最稳）</option>
-            <option value="hevc">HEVC 体积优先</option>
-          </select>
-        </div>
-        <div class="settings-save-bar">
-          <button class="btn pri" id="settings-save" type="button">保存设置</button>
-          <button class="btn" id="open-diag" type="button">查看运行诊断</button>
-        </div>
-      </div>
-    </section>
-  </main>
+      </section>
+    </div>
+  </div>
+
+  <!-- Sliding Track Nav -->
+  <div class="nav-wrap">
+    <nav class="nav-rail" id="nav" aria-label="主导航">
+      <div class="nav-thumb" id="nav-thumb"></div>
+      <button type="button" class="nav-btn on" data-nav="collect" data-idx="0">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        <span>采集</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="queue" data-idx="1">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>队列</span>
+        <span class="nav-badge" id="nav-queue-badge" hidden>0</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="library" data-idx="2">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 16 12 10 15 10 9"/></svg>
+        <span>片库</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="settings" data-idx="3">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>设置</span>
+      </button>
+    </nav>
+  </div>
 </div>
 
-<!-- Video Player Sheet (for Library playback) -->
-<div class="sheet" id="player-sheet" hidden>
+<!-- Video Player Sheet -->
+<div class="sheet" id="player-sheet">
   <div class="sheet-card">
     <div class="sheet-head">
       <h3 id="player-title">本地播放</h3>
@@ -1172,7 +1117,7 @@
 </div>
 
 <!-- Diagnostics Sheet -->
-<div class="sheet" id="sheet" hidden>
+<div class="sheet" id="sheet">
   <div class="sheet-card">
     <div class="sheet-head">
       <h3>运行诊断</h3>
@@ -1191,6 +1136,7 @@
 <script>
 (function () {
   "use strict";
+  const NAV_ORDER = ["collect", "queue", "library", "settings"];
   const RULES = [
     { id: "BL", name: "哔哩哔哩", ready: true, re: /bilibili|b23\.tv|bili2233/i, poster: "#1e293b" },
     { id: "DY", name: "抖音", ready: false, re: /douyin|iesdouyin/i, poster: "#27272a" },
@@ -1204,6 +1150,7 @@
   const recent = [];
   const state = {
     nav: "collect",
+    navIdx: 0,
     live: false,
     health: null,
     item: null,
@@ -1270,16 +1217,26 @@
   }
 
   function switchNav(name) {
-    state.nav = name;
+    const idx = Math.max(0, NAV_ORDER.indexOf(name));
+    state.nav = NAV_ORDER[idx];
+    state.navIdx = idx;
+
+    // Synchronize slider thumb & smooth horizontal page track
+    $("#nav").style.setProperty("--idx", String(idx));
+    $("#pages-track").style.setProperty("--idx", String(idx));
+
     document.querySelectorAll("[data-nav]").forEach((b) => {
-      b.classList.toggle("on", b.dataset.nav === name);
+      b.classList.toggle("on", b.dataset.nav === state.nav);
     });
-    document.querySelectorAll(".panel").forEach((p) => {
-      p.classList.toggle("active", p.id === "panel-" + name);
+    NAV_ORDER.forEach((key, i) => {
+      const p = $("#panel-" + key);
+      if (p) p.classList.toggle("active", i === idx);
     });
-    if (name === "library") loadSide(state.libTab);
-    if (name === "queue") tickJobs();
-    if (name === "settings") loadSettings();
+
+    if (state.nav !== "collect") pauseInlineVideo();
+    if (state.nav === "library") loadSide(state.libTab);
+    if (state.nav === "queue") tickJobs();
+    if (state.nav === "settings") loadSettings();
   }
 
   function api(path, opt) {
@@ -1298,7 +1255,7 @@
     el.textContent = text;
     el.className = "toast show" + (kind ? " " + kind : "");
     clearTimeout(state.toast);
-    state.toast = setTimeout(() => { el.className = "toast" + (kind ? " " + kind : ""); }, 3200);
+    state.toast = setTimeout(() => { el.className = "toast" + (kind ? " " + kind : ""); }, 3000);
   }
   function copyText(text) {
     const done = () => toast("已复制", "ok");
@@ -1366,15 +1323,9 @@
 
   function openDiag() {
     $("#diag").innerHTML = diagRows().map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>").join("");
-    const sheet = $("#sheet");
-    sheet.hidden = false;
-    sheet.classList.add("show");
+    $("#sheet").classList.add("show");
   }
-  function closeDiag() {
-    const sheet = $("#sheet");
-    sheet.classList.remove("show");
-    sheet.hidden = true;
-  }
+  function closeDiag() { $("#sheet").classList.remove("show"); }
 
   function paintChips(pick) {
     const urls = extractAll($("#raw").value);
@@ -1407,26 +1358,36 @@
     scr.classList.toggle("portrait", !wide);
   }
 
+  function pauseInlineVideo() {
+    const scr = $("#screen");
+    const v = scr ? scr.querySelector("video") : null;
+    if (v && !v.paused) v.pause();
+  }
+
   function clearInlineVideo() {
     const scr = $("#screen");
     const v = scr.querySelector("video");
-    if (v) { v.pause(); v.remove(); }
+    if (v) { v.pause(); v.removeAttribute("src"); v.load(); v.remove(); }
     scr.classList.remove("has-video");
   }
 
-  function playInline(path) {
-    if (!path) { toast("请先保存到本地", "bad"); return; }
+  function playStreamInCard(srcUrl, badgeLabel) {
     const scr = $("#screen");
     clearInlineVideo();
     const v = document.createElement("video");
     v.controls = true;
     v.playsInline = true;
+    v.preload = "auto";
     v.setAttribute("playsinline", "");
     v.style.cssText = "position:absolute;inset:0;width:100%;height:100%;background:#000;z-index:3";
-    v.src = "/api/file?path=" + encodeURIComponent(path);
-    v.addEventListener("error", () => toast("无法播放该文件", "bad"));
+    v.src = srcUrl;
+    v.addEventListener("error", () => {
+      toast("预览流加载失败，可直接保存到本地播放", "bad");
+      clearInlineVideo();
+    });
     scr.appendChild(v);
     scr.classList.add("has-video");
+    if (badgeLabel) $("#edge").textContent = badgeLabel;
     const p = v.play();
     if (p && p.catch) p.catch(() => {});
   }
@@ -1436,9 +1397,7 @@
     $("#player-title").textContent = title || basename(path);
     const v = $("#modal-video");
     v.src = "/api/file?path=" + encodeURIComponent(path);
-    const sheet = $("#player-sheet");
-    sheet.hidden = false;
-    sheet.classList.add("show");
+    $("#player-sheet").classList.add("show");
     const p = v.play();
     if (p && p.catch) p.catch(() => {});
   }
@@ -1448,9 +1407,7 @@
     v.pause();
     v.removeAttribute("src");
     v.load();
-    const sheet = $("#player-sheet");
-    sheet.classList.remove("show");
-    sheet.hidden = true;
+    $("#player-sheet").classList.remove("show");
   }
 
   function kindExt(kind) {
@@ -1479,14 +1436,19 @@
   function renderItem(item) {
     state.item = item;
     $("#miss").hidden = true;
-    $("#result").classList.add("show");
+    const res = $("#result");
+    res.classList.remove("show");
+    void res.offsetWidth;
+    res.classList.add("show");
     clearInlineVideo();
+
     const scr = $("#screen");
     scr.style.setProperty("--poster", item.cover
       ? 'center/cover no-repeat url("' + item.cover + '")'
       : (item.plat.poster || "#27272a"));
     setRatio(item.width, item.height);
     $("#edge").textContent = item.plat.id + (item.bvid ? " · " + item.bvid : "");
+    $("#preview-hint").textContent = item.path ? "播放本地视频" : "点击在线预览";
     $("#title").textContent = item.title;
     $("#byline").textContent = [item.author, item.plat.name, item.tc || fmtDur(item.duration)].filter(Boolean).join(" · ");
     $("#tc").textContent = item.tc || fmtDur(item.duration);
@@ -1522,7 +1484,7 @@
       page: data.page || 1, pages: data.pages || [],
       title: data.title, raw_title: data.raw_title || data.title, author: data.author || "",
       duration: data.duration || 0, tc: data.tc || fmtDur(data.duration),
-      cover: data.cover_url || "", desc: data.desc || "",
+      cover: data.cover_url || "", preview_url: data.preview_url || "", desc: data.desc || "",
       width: data.width || 0, height: data.height || 0,
       qualities: data.qualities || [],
       qn: data.default_qn, quality: data.quality_label || data.quality || "",
@@ -1553,10 +1515,7 @@
       $("#miss").innerHTML = "<strong>" + esc(plat.name) + " 适配器预留中。</strong>当前版本已接入哔哩哔哩，其余平台将在后续版本逐步开放。";
       return;
     }
-    if (!state.live) {
-      toast("本地服务未连接", "bad");
-      return;
-    }
+    if (!state.live) { toast("本地服务未连接", "bad"); return; }
     const btn = $("#parse");
     btn.disabled = true;
     btn.textContent = "解析中";
@@ -1598,6 +1557,7 @@
     if (j.status === "done" && state.item && j.url === state.item.url) {
       state.item.path = j.path;
       state.item.saved = true;
+      $("#preview-hint").textContent = "播放本地视频";
     }
   }
 
@@ -1920,8 +1880,76 @@
     next(0);
   }
 
+  // Smooth horizontal touch-swipe between pages
+  function bindSwipe() {
+    const vp = $("#viewport");
+    const track = $("#pages-track");
+    const rail = $("#nav");
+    let sx = 0, sy = 0, dx = 0, tracking = false, locked = false;
+
+    vp.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      const t = e.target;
+      if (t.closest("textarea, input, select, video, .pages-row, .plat-strip, .chips")) return;
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      dx = 0;
+      tracking = true;
+      locked = false;
+    }, { passive: true });
+
+    vp.addEventListener("touchmove", (e) => {
+      if (!tracking) return;
+      const cx = e.touches[0].clientX - sx;
+      const cy = e.touches[0].clientY - sy;
+      if (!locked) {
+        if (Math.abs(cy) > 12 && Math.abs(cy) > Math.abs(cx)) {
+          tracking = false;
+          return;
+        }
+        if (Math.abs(cx) > 14) {
+          locked = true;
+          track.classList.add("dragging");
+          $("#nav-thumb").style.transition = "none";
+        }
+      }
+      if (locked) {
+        dx = cx;
+        // Edge resistance
+        if ((state.navIdx === 0 && dx > 0) || (state.navIdx === 3 && dx < 0)) {
+          dx *= 0.25;
+        }
+        const pct = -(state.navIdx * 100) + (dx / vp.clientWidth) * 100;
+        track.style.transform = "translate3d(" + pct + "%, 0, 0)";
+        const thumbPct = (state.navIdx - dx / vp.clientWidth) * 100;
+        $("#nav-thumb").style.transform = "translate3d(" + Math.max(0, Math.min(300, thumbPct)) + "%, 0, 0)";
+      }
+    }, { passive: true });
+
+    const finishSwipe = () => {
+      if (!tracking) return;
+      tracking = false;
+      track.classList.remove("dragging");
+      track.style.transform = "";
+      $("#nav-thumb").style.transition = "";
+      $("#nav-thumb").style.transform = "";
+      if (!locked) return;
+      const threshold = Math.min(72, vp.clientWidth * 0.18);
+      if (dx < -threshold && state.navIdx < 3) {
+        switchNav(NAV_ORDER[state.navIdx + 1]);
+      } else if (dx > threshold && state.navIdx > 0) {
+        switchNav(NAV_ORDER[state.navIdx - 1]);
+      } else {
+        switchNav(NAV_ORDER[state.navIdx]);
+      }
+    };
+    vp.addEventListener("touchend", finishSwipe, { passive: true });
+    vp.addEventListener("touchcancel", finishSwipe, { passive: true });
+  }
+
   function boot() {
     applyThemePref();
+    bindSwipe();
     api("/api/health").then((h) => {
       if (!h || !h.ok) throw new Error("offline");
       state.live = true;
@@ -1997,8 +2025,17 @@
 
   $("#play").addEventListener("click", () => {
     const it = state.item;
-    if (it && it.path && state.live) playInline(it.path);
-    else toast("请先保存到片匣后再播放");
+    if (!it) return;
+    if (it.path && state.live) {
+      playStreamInCard("/api/file?path=" + encodeURIComponent(it.path), "本地文件");
+      return;
+    }
+    if (it.preview_url && state.live) {
+      toast("正在缓冲在线预览");
+      playStreamInCard(it.preview_url, "在线预览");
+      return;
+    }
+    toast("当前无法预览", "bad");
   });
   $("#quals").addEventListener("click", (e) => {
     const b = e.target.closest("[data-q]");
@@ -2059,6 +2096,7 @@
     const b = e.target.closest("[data-tab]");
     if (!b) return;
     state.libTab = b.dataset.tab;
+    $("#lib-tabs").style.setProperty("--seg-idx", b.dataset.sidx || "0");
     $("#lib-tabs").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
     loadSide(state.libTab);
   });
@@ -2136,10 +2174,8 @@
     doParse();
   };
   window.__handleBack = function () {
-    const ps = $("#player-sheet");
-    if (ps && !ps.hidden) { closePlayerModal(); return true; }
-    const ds = $("#sheet");
-    if (ds && !ds.hidden) { closeDiag(); return true; }
+    if ($("#player-sheet").classList.contains("show")) { closePlayerModal(); return true; }
+    if ($("#sheet").classList.contains("show")) { closeDiag(); return true; }
     if (state.nav !== "collect") { switchNav("collect"); return true; }
     return false;
   };

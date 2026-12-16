@@ -98,6 +98,7 @@ public final class BiliClient {
 
     private final Map<String, CacheEntry<JSONObject>> infoCache = lruMap(40);
     private final Map<String, CacheEntry<JSONObject>> playCache = lruMap(40);
+    private final Map<String, CacheEntry<String>> previewCache = lruMap(40);
     private final Map<String, CacheEntry<String>> qrCache = lruMap(20);
 
     public BiliClient(SettingsStore store) {
@@ -416,6 +417,53 @@ public final class BiliClient {
         throw new BiliException(d.optInt("code", -1), msg != null && !msg.isEmpty() ? msg : "取播放地址失败（可能需要 Cookie）");
     }
 
+    public String apiPreviewUrl(String bvid, long cid) throws Exception {
+        String cookie = store.getCookie();
+        String ckHash = cookie.isEmpty() ? "anon" : md5(cookie).substring(0, 8);
+        String key = "prev:" + bvid + ":" + cid + ":" + ckHash;
+        CacheEntry<String> ce = previewCache.get(key);
+        if (ce != null && (System.currentTimeMillis() - ce.ts) < 180_000L) {
+            return ce.value;
+        }
+        Map<String, String> base = new LinkedHashMap<>();
+        base.put("bvid", bvid);
+        base.put("cid", String.valueOf(cid));
+        base.put("qn", "64");
+        base.put("fnval", "1");
+        base.put("fnver", "0");
+        base.put("fourk", "0");
+        base.put("platform", "html5");
+        base.put("high_quality", "1");
+
+        JSONObject data = null;
+        try {
+            JSONObject d = httpJson("https://api.bilibili.com/x/player/wbi/playurl", wbiSign(base), cookie);
+            if (d.optInt("code", -1) == 0) data = d.optJSONObject("data");
+        } catch (Exception ignored) {}
+        if (data == null) {
+            try {
+                JSONObject d = httpJson("https://api.bilibili.com/x/player/playurl", base, cookie);
+                if (d.optInt("code", -1) == 0) data = d.optJSONObject("data");
+            } catch (Exception ignored) {}
+        }
+        String found = null;
+        if (data != null && data.optJSONArray("durl") != null && data.getJSONArray("durl").length() > 0) {
+            found = data.getJSONArray("durl").getJSONObject(0).optString("url", "");
+        }
+        if (found == null || found.isEmpty()) {
+            JSONObject dashPlay = apiPlayurl(bvid, cid, 64);
+            JSONObject[] streams = pickStreams(dashPlay, 64, "avc");
+            if (streams[0] != null) {
+                found = streams[0].optString("baseUrl", streams[0].optString("base_url", ""));
+            }
+        }
+        if (found == null || found.isEmpty()) {
+            throw new BiliException(-1, "没有可用的在线预览流");
+        }
+        previewCache.put(key, new CacheEntry<>(System.currentTimeMillis(), found));
+        return found;
+    }
+
     public JSONObject parse(String raw, Integer pageNo) throws Exception {
         String url = resolveInput(raw);
         if (url.isEmpty()) throw new BiliException(-1, "没有找到链接");
@@ -512,6 +560,7 @@ public final class BiliClient {
         out.put("tc", hms(dur));
         out.put("cover", cover);
         out.put("cover_url", cover.isEmpty() ? "" : "/api/img?u=" + URLEncoder.encode(cover, "UTF-8"));
+        out.put("preview_url", "/api/preview?bvid=" + URLEncoder.encode(bv, "UTF-8") + "&cid=" + cid);
         out.put("quality", defQual.optString("label", "480P"));
         out.put("quality_label", defQual.optString("label", "480P"));
         out.put("default_qn", defQual.optInt("qn", 32));

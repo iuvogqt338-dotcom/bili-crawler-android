@@ -18,9 +18,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -319,6 +321,10 @@ public final class LocalServer {
             proxyImage(out, method, qs.getOrDefault("u", ""));
             return;
         }
+        if ("/api/preview".equals(path)) {
+            proxyPreview(out, method, qs.getOrDefault("bvid", ""), qs.getOrDefault("cid", ""), reqHeaders.get("range"));
+            return;
+        }
         if ("/api/file".equals(path)) {
             serveFile(out, method, qs.getOrDefault("path", ""), reqHeaders.get("range"));
             return;
@@ -460,6 +466,76 @@ public final class LocalServer {
                     Collections.singletonMap("Cache-Control", "public, max-age=86400"));
         } catch (Exception e) {
             sendResponse(out, method, 502, "text/plain", new byte[0], null);
+        }
+    }
+
+    private void proxyPreview(OutputStream out, String method, String bvid, String cidStr, String rangeHeader) throws IOException {
+        if (bvid.isEmpty() || cidStr.isEmpty()) {
+            sendResponse(out, method, 400, "text/plain", new byte[0], null);
+            return;
+        }
+        long cid;
+        try {
+            cid = Long.parseLong(cidStr);
+        } catch (NumberFormatException e) {
+            sendResponse(out, method, 400, "text/plain", new byte[0], null);
+            return;
+        }
+        HttpURLConnection conn = null;
+        try {
+            String streamUrl = bili.apiPreviewUrl(bvid, cid);
+            conn = (HttpURLConnection) new URL(streamUrl).openConnection();
+            conn.setRequestMethod("HEAD".equals(method) ? "HEAD" : "GET");
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", BiliClient.UA_PC);
+            conn.setRequestProperty("Referer", "https://www.bilibili.com/");
+            conn.setRequestProperty("Origin", "https://www.bilibili.com");
+            String ck = store.getCookie();
+            if (!ck.isEmpty()) conn.setRequestProperty("Cookie", ck);
+            if (rangeHeader != null && !rangeHeader.isEmpty()) {
+                conn.setRequestProperty("Range", rangeHeader);
+            }
+
+            int code = conn.getResponseCode();
+            if (code >= 400) {
+                sendResponse(out, method, code, "text/plain", new byte[0], null);
+                return;
+            }
+            String ctype = conn.getContentType();
+            if (ctype == null || ctype.isEmpty()) ctype = "video/mp4";
+            long clen = conn.getContentLengthLong();
+            String crange = conn.getHeaderField("Content-Range");
+            String aranges = conn.getHeaderField("Accept-Ranges");
+
+            StringBuilder hdr = new StringBuilder();
+            hdr.append("HTTP/1.1 ").append(code).append(code == 206 ? " Partial Content\r\n" : " OK\r\n");
+            hdr.append("Content-Type: ").append(ctype).append("\r\n");
+            hdr.append("Accept-Ranges: ").append(aranges != null ? aranges : "bytes").append("\r\n");
+            if (clen >= 0) hdr.append("Content-Length: ").append(clen).append("\r\n");
+            if (crange != null && !crange.isEmpty()) hdr.append("Content-Range: ").append(crange).append("\r\n");
+            hdr.append("Access-Control-Allow-Origin: *\r\n");
+            hdr.append("Connection: close\r\n\r\n");
+            out.write(hdr.toString().getBytes(StandardCharsets.UTF_8));
+            if ("HEAD".equals(method)) {
+                out.flush();
+                return;
+            }
+            try (InputStream is = conn.getInputStream()) {
+                byte[] buf = new byte[131072];
+                int n;
+                while ((n = is.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                }
+                out.flush();
+            } catch (IOException ignored) {
+                // Client disconnected or seeked
+            }
+        } catch (Exception e) {
+            try { sendResponse(out, method, 502, "text/plain", new byte[0], null); } catch (IOException ignored) {}
+        } finally {
+            if (conn != null) conn.disconnect();
         }
     }
 
