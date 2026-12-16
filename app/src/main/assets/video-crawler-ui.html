@@ -1010,7 +1010,7 @@
         <div class="panel-inner">
           <div class="sec-head">
             <h2 class="sec-title">账号接入</h2>
-            <span class="sec-meta">多平台扩展中</span>
+            <span class="sec-meta">应用内网页登录</span>
           </div>
           <div class="card">
             <div class="acct-card">
@@ -1022,34 +1022,23 @@
               <i class="status-dot" id="login-indicator"></i>
             </div>
             <div class="acct-acts">
-              <button class="btn pri" id="web-login-start" type="button">扫码登录 B 站</button>
-              <button class="btn" id="login-refresh" type="button">刷新状态</button>
-              <button class="btn danger" id="login-logout" type="button" hidden>退出登录</button>
+              <button class="btn pri" id="bl-web-login" type="button">应用内登录</button>
+              <button class="btn" id="web-login-start" type="button">扫码登录</button>
+              <button class="btn" id="login-refresh" type="button">刷新</button>
+              <button class="btn danger" id="login-logout" type="button" hidden>退出</button>
             </div>
+
+            <div id="plat-accounts" style="display:grid;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"></div>
+
             <details class="manual-details">
-              <summary>手动填入 Cookie</summary>
-              <div style="margin-top:10px">
-                <input id="cookie-input" type="password" autocomplete="off" placeholder="粘贴完整 Cookie 或 SESSDATA 值" />
-              </div>
-            </details>
-            <details class="manual-details">
-              <summary>其他平台 Cookie（可选 · 遇到风控验证时填入）</summary>
+              <summary>手动粘贴 Cookie（高级备用）</summary>
               <div style="display:grid;gap:8px;margin-top:10px">
-                <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px;background:var(--raised);border:1px solid var(--line)">
-                  <div style="min-width:0">
-                    <div style="font-size:13px;font-weight:600">YouTube 验证</div>
-                    <div id="yt-cookie-status" style="font-size:12px;color:var(--muted)">未验证（遇到人机拦截时点击右侧登录）</div>
-                  </div>
-                  <div style="display:flex;gap:6px;flex:0 0 auto">
-                    <button class="btn sm pri" id="yt-login-btn" type="button">登录 / 验证</button>
-                    <button class="btn sm danger" id="yt-clear-btn" type="button" hidden>清除</button>
-                  </div>
-                </div>
-                <input id="yt-cookie-input" type="password" autocomplete="off" placeholder="YouTube Cookie（也可手动粘贴）" />
-                <input id="dy-cookie-input" type="password" autocomplete="off" placeholder="抖音 Cookie（留空则免登录直连）" />
-                <input id="xhs-cookie-input" type="password" autocomplete="off" placeholder="小红书 web_session / Cookie（可选）" />
-                <input id="ks-cookie-input" type="password" autocomplete="off" placeholder="快手 Cookie（可选）" />
-                <input id="wb-cookie-input" type="password" autocomplete="off" placeholder="微博 Cookie（可选）" />
+                <input id="cookie-input" type="password" autocomplete="off" placeholder="哔哩哔哩 Cookie / SESSDATA" />
+                <input id="dy-cookie-input" type="password" autocomplete="off" placeholder="抖音 Cookie" />
+                <input id="xhs-cookie-input" type="password" autocomplete="off" placeholder="小红书 Cookie" />
+                <input id="ks-cookie-input" type="password" autocomplete="off" placeholder="快手 Cookie" />
+                <input id="wb-cookie-input" type="password" autocomplete="off" placeholder="微博 Cookie" />
+                <input id="yt-cookie-input" type="password" autocomplete="off" placeholder="YouTube Cookie" />
               </div>
             </details>
           </div>
@@ -1544,16 +1533,17 @@
       $("#miss").hidden = false;
       const msg = String(e.message || e);
       let extra = "";
-      if (msg.indexOf("YouTube") >= 0 && msg.indexOf("设置") >= 0) {
-        extra = '<div style="margin-top:10px"><button type="button" class="btn sm pri" id="miss-yt-go">去设置登录 / 验证 YouTube</button></div>';
+      if (plat && (msg.indexOf("登录") >= 0 || msg.indexOf("Cookie") >= 0 || msg.indexOf("风控") >= 0 || msg.indexOf("验证") >= 0 || msg.indexOf("bot") >= 0 || msg.indexOf("Sign in") >= 0)) {
+        extra = '<div style="margin-top:10px"><button type="button" class="btn sm pri" id="miss-plat-login">应用内登录 ' + esc(plat.name) + '</button></div>';
       }
       $("#miss").innerHTML = "<strong>解析失败。</strong>" + esc(msg) + extra;
-      const go = $("#miss-yt-go");
-      if (go) go.addEventListener("click", () => {
-        switchNav("settings");
-        const md = document.querySelector(".manual-details");
-        if (md) md.open = true;
-        if (window.AndroidApp && window.AndroidApp.openYoutubeLogin) window.AndroidApp.openYoutubeLogin();
+      const go = $("#miss-plat-login");
+      if (go && plat) go.addEventListener("click", () => {
+        if (window.AndroidApp && window.AndroidApp.openPlatformLogin) {
+          window.AndroidApp.openPlatformLogin(plat.id);
+        } else {
+          switchNav("settings");
+        }
       });
     }).finally(() => {
       btn.disabled = false;
@@ -1823,6 +1813,32 @@
     paintStatus();
   }
 
+  const PLAT_ACCOUNTS = [
+    { id: "DY", name: "抖音", mark: "抖", hint: "遇验证码或限流时登录" },
+    { id: "XHS", name: "小红书", mark: "红", hint: "遇笔记限制时登录" },
+    { id: "KS", name: "快手", mark: "快", hint: "遇滑块验证时登录" },
+    { id: "WB", name: "微博", mark: "微", hint: "部分受限视频需登录" },
+    { id: "YT", name: "YouTube", mark: "YT", hint: "遇到人机校验时登录解锁" }
+  ];
+
+  function paintPlatformAccounts(accounts) {
+    const box = $("#plat-accounts");
+    if (!box) return;
+    const map = accounts || {};
+    box.innerHTML = PLAT_ACCOUNTS.map((p) => {
+      const ok = Boolean(map[p.id]);
+      return '<div class="acct-card">' +
+        '<div class="acct-mark">' + esc(p.mark) + '</div>' +
+        '<div class="acct-info"><strong>' + esc(p.name) + '</strong>' +
+        '<small>' + (ok ? "Cookie 已保存在本机" : esc(p.hint)) + '</small></div>' +
+        '<i class="status-dot' + (ok ? " ok" : "") + '"></i>' +
+        '<div style="display:flex;gap:6px;flex:0 0 auto">' +
+        '<button class="btn sm pri" type="button" data-plat-login="' + p.id + '">' + (ok ? "重登" : "登录") + '</button>' +
+        (ok ? '<button class="btn sm danger" type="button" data-plat-clear="' + p.id + '">退出</button>' : '') +
+        '</div></div>';
+    }).join("");
+  }
+
   function applySettings(data) {
     const s = data.settings || {};
     state.settings = s;
@@ -1834,11 +1850,7 @@
     }
     $("#settings-concurrency").value = String(s.concurrency || (state.health && state.health.concurrency) || 3);
     $("#settings-codec").value = s.codec || "avc";
-    if ($("#yt-cookie-status")) {
-      const ytOk = Boolean(s.yt_cookie_set);
-      $("#yt-cookie-status").textContent = ytOk ? "已保存 YouTube Cookie" : "未验证（遇到人机拦截时点击右侧登录）";
-      $("#yt-clear-btn").hidden = !ytOk;
-    }
+    paintPlatformAccounts(data.accounts);
     if (s.kind) applyKind(s.kind, false);
     paintLogin(data.login);
   }
@@ -1847,7 +1859,7 @@
     if (!state.live) return;
     Promise.all([api("/api/settings"), api("/api/login")]).then(([s, l]) => {
       if (!s || !s.ok) return;
-      applySettings({ settings: s.settings || {}, login: (l && l.login) || s.login });
+      applySettings({ settings: s.settings || {}, accounts: s.accounts || {}, login: (l && l.login) || s.login });
     }).catch(() => {});
   }
 
@@ -1879,7 +1891,7 @@
       ["#yt-cookie-input", "#dy-cookie-input", "#xhs-cookie-input", "#ks-cookie-input", "#wb-cookie-input"].forEach((id) => {
         if ($(id)) $(id).value = "";
       });
-      applySettings({ settings: r.settings || {}, login: r.login });
+      applySettings({ settings: r.settings || {}, accounts: r.accounts || {}, login: r.login });
       if (state.health) {
         state.health.concurrency = Number((r.settings || {}).concurrency || 3);
         state.health.cookie = Boolean(r.login && r.login.isLogin);
@@ -2195,6 +2207,15 @@
   });
 
   $("#web-login-start").addEventListener("click", () => { window.location.href = "/login"; });
+  if ($("#bl-web-login")) {
+    $("#bl-web-login").addEventListener("click", () => {
+      if (window.AndroidApp && window.AndroidApp.openPlatformLogin) {
+        window.AndroidApp.openPlatformLogin("BL");
+      } else {
+        window.location.href = "/login";
+      }
+    });
+  }
   $("#login-refresh").addEventListener("click", () => {
     api("/api/login").then((r) => {
       if (!r || !r.ok) throw new Error("检测失败");
@@ -2210,34 +2231,52 @@
       toast("已退出登录", "ok");
     }).catch((e) => toast(e.message || String(e), "bad"));
   });
+  $("#plat-accounts").addEventListener("click", (e) => {
+    const loginBtn = e.target.closest("[data-plat-login]");
+    if (loginBtn) {
+      const id = loginBtn.dataset.platLogin;
+      if (window.AndroidApp && window.AndroidApp.openPlatformLogin) {
+        window.AndroidApp.openPlatformLogin(id);
+      } else {
+        toast("请在手机 App 内打开设置使用应用内登录", "bad");
+      }
+      return;
+    }
+    const clearBtn = e.target.closest("[data-plat-clear]");
+    if (clearBtn) {
+      const id = clearBtn.dataset.platClear;
+      const keyMap = { DY: "dy_cookie", XHS: "xhs_cookie", KS: "ks_cookie", WB: "wb_cookie", YT: "yt_cookie" };
+      const k = keyMap[id];
+      if (!k) return;
+      const patch = {};
+      patch[k] = "";
+      jpost("/api/settings", patch).then((r) => {
+        if (r && r.ok) applySettings({ settings: r.settings || {}, accounts: r.accounts || {}, login: r.login });
+        toast("已清除 " + id + " Cookie");
+      }).catch(() => {});
+    }
+  });
   $("#settings-theme").addEventListener("change", (e) => applyThemePref(e.target.value));
   $("#settings-save").addEventListener("click", saveSettings);
-  if ($("#yt-login-btn")) {
-    $("#yt-login-btn").addEventListener("click", () => {
-      if (window.AndroidApp && window.AndroidApp.openYoutubeLogin) {
-        window.AndroidApp.openYoutubeLogin();
-      } else {
-        toast("请在手机 App 内打开设置使用网页登录", "bad");
-      }
-    });
-  }
-  if ($("#yt-clear-btn")) {
-    $("#yt-clear-btn").addEventListener("click", () => {
-      jpost("/api/settings", { yt_cookie: "" }).then((r) => {
-        if (r && r.ok) applySettings({ settings: r.settings || {}, login: r.login });
-        toast("已清除 YouTube Cookie");
-      }).catch(() => {});
-    });
-  }
-  window.__onYtCookieSaved = function (ck) {
-    if (!ck) { toast("未获取到 Cookie，请先完成登录或验证", "bad"); return; }
-    jpost("/api/settings", { yt_cookie: ck }).then((r) => {
+  window.__onPlatformCookieSaved = function (platId, ck) {
+    if (!ck) { toast("未获取到 Cookie，请先完成登录再点保存", "bad"); return; }
+    const keyMap = { BL: "cookie", DY: "dy_cookie", XHS: "xhs_cookie", KS: "ks_cookie", WB: "wb_cookie", YT: "yt_cookie" };
+    const k = keyMap[String(platId || "").toUpperCase()];
+    if (!k) return;
+    const patch = {};
+    patch[k] = ck;
+    jpost("/api/settings", patch).then((r) => {
       if (r && r.ok) {
-        applySettings({ settings: r.settings || {}, login: r.login });
-        toast("YouTube Cookie 已保存，请重新解析", "ok");
+        applySettings({ settings: r.settings || {}, accounts: r.accounts || {}, login: r.login });
+        if (state.health && k === "cookie") {
+          state.health.cookie = Boolean(r.login && r.login.isLogin);
+          paintStatus();
+        }
+        toast("已保存 " + platId + " Cookie", "ok");
       }
     }).catch(() => toast("保存 Cookie 失败", "bad"));
   };
+  window.__onYtCookieSaved = function (ck) { window.__onPlatformCookieSaved("YT", ck); };
 
   window.__receiveSharedText = function (text) {
     if (!text) return;

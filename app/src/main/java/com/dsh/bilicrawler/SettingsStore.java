@@ -40,7 +40,7 @@ public final class SettingsStore {
         List<File> candidates = new ArrayList<>();
         File pubDl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
         if (pubDl != null) {
-            candidates.add(new File(pubDl, "DSH-Go/videos"));
+            candidates.add(pubDl);
         }
         File extFiles = ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES);
         if (extFiles != null) {

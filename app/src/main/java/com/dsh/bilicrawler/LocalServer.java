@@ -251,11 +251,16 @@ public final class LocalServer {
         }
         if ("/api/settings".equals(path)) {
             JSONObject st = store.loadSettings();
-            String ck = store.getCookie();
-            st.put("cookie", ck.isEmpty() ? "" : ("已设置(" + ck.length() + " 字)"));
+            for (String ck : new String[]{"cookie", "dy_cookie", "xhs_cookie", "ks_cookie", "wb_cookie", "yt_cookie"}) {
+                st.remove(ck);
+            }
             st.put("yt_cookie_set", !store.getPlatformCookie("YT").isEmpty());
             st.put("dir", store.getEffectiveDir());
-            sendJson(out, method, new JSONObject().put("ok", true).put("settings", st).put("login", bili.loginState()), 200);
+            sendJson(out, method, new JSONObject()
+                    .put("ok", true)
+                    .put("settings", st)
+                    .put("accounts", accountsState())
+                    .put("login", bili.loginState()), 200);
             return;
         }
         if ("/api/login".equals(path)) {
@@ -362,6 +367,7 @@ public final class LocalServer {
             sendJson(out, "POST", new JSONObject()
                     .put("ok", true)
                     .put("settings", clean)
+                    .put("accounts", accountsState())
                     .put("login", bili.loginState()), 200);
             return;
         }
@@ -451,6 +457,19 @@ public final class LocalServer {
             return true;
         } catch (Exception ignored) {}
         return false;
+    }
+
+    private JSONObject accountsState() {
+        JSONObject a = new JSONObject();
+        try {
+            a.put("BL", !store.getCookie().isEmpty());
+            a.put("DY", !store.getPlatformCookie("DY").isEmpty());
+            a.put("XHS", !store.getPlatformCookie("XHS").isEmpty());
+            a.put("KS", !store.getPlatformCookie("KS").isEmpty());
+            a.put("WB", !store.getPlatformCookie("WB").isEmpty());
+            a.put("YT", !store.getPlatformCookie("YT").isEmpty());
+        } catch (Exception ignored) {}
+        return a;
     }
 
     private JSONObject unifiedParse(String rawUrl, Integer page) throws Exception {

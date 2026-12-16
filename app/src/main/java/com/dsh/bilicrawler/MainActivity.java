@@ -272,7 +272,7 @@ public final class MainActivity extends Activity {
                 promptedStorage = true;
                 new AlertDialog.Builder(this)
                         .setTitle("存储权限说明")
-                        .setMessage("为了把视频保存到手机 Download/DSH-Go/videos 公共目录，请授予「所有文件访问权限」。\n\n如果暂不授予，视频将保存在应用私有目录内。")
+                        .setMessage("为了把视频直接保存到手机系统的 Download 下载文件夹，请授予「所有文件访问权限」。\n\n如果暂不授予，视频仍会自动导出到系统的 Download 目录。")
                         .setPositiveButton("去开启", (d, w) -> {
                             try {
                                 Intent i = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
@@ -330,44 +330,118 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public void openYoutubeLogin() {
-            runOnUiThread(() -> showYoutubeLoginDialog());
+            openPlatformLogin("YT");
+        }
+
+        @JavascriptInterface
+        public void openPlatformLogin(String platId) {
+            runOnUiThread(() -> showPlatformLoginDialog(platId));
         }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private void showYoutubeLoginDialog() {
-        WebView ytWeb = new WebView(this);
-        WebSettings ws = ytWeb.getSettings();
+    private void showPlatformLoginDialog(String platId) {
+        final String id = platId == null ? "BL" : platId.toUpperCase(java.util.Locale.ROOT);
+        final String title;
+        final String startUrl;
+        final String ua;
+        final String[] domains;
+
+        switch (id) {
+            case "DY":
+                title = "登录抖音";
+                startUrl = "https://www.douyin.com/";
+                ua = BiliClient.UA_MB;
+                domains = new String[]{"https://www.douyin.com", "https://iesdouyin.com", "https://sso.douyin.com"};
+                break;
+            case "XHS":
+                title = "登录小红书";
+                startUrl = "https://www.xiaohongshu.com/explore";
+                ua = BiliClient.UA_MB;
+                domains = new String[]{"https://www.xiaohongshu.com", "https://edith.xiaohongshu.com"};
+                break;
+            case "KS":
+                title = "登录快手";
+                startUrl = "https://www.kuaishou.com/";
+                ua = BiliClient.UA_PC;
+                domains = new String[]{"https://www.kuaishou.com", "https://video.kuaishou.com", "https://id.kuaishou.com"};
+                break;
+            case "WB":
+                title = "登录微博";
+                startUrl = "https://passport.weibo.cn/signin/login";
+                ua = BiliClient.UA_MB;
+                domains = new String[]{"https://weibo.com", "https://m.weibo.cn", "https://passport.weibo.cn"};
+                break;
+            case "YT":
+                title = "登录 / 验证 YouTube";
+                startUrl = "https://www.youtube.com/";
+                ua = BiliClient.UA_PC;
+                domains = new String[]{"https://www.youtube.com", "https://m.youtube.com"};
+                break;
+            default:
+                title = "登录哔哩哔哩";
+                startUrl = "https://passport.bilibili.com/h5-app/passport/login";
+                ua = BiliClient.UA_MB;
+                domains = new String[]{"https://www.bilibili.com", "https://passport.bilibili.com", "https://m.bilibili.com"};
+                break;
+        }
+
+        WebView loginWeb = new WebView(this);
+        WebSettings ws = loginWeb.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
-        ws.setUserAgentString(BiliClient.UA_PC);
+        ws.setDatabaseEnabled(true);
+        ws.setUserAgentString(ua);
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
-        cm.setAcceptThirdPartyCookies(ytWeb, true);
-        ytWeb.setWebViewClient(new WebViewClient());
-        ytWeb.loadUrl("https://www.youtube.com/");
+        cm.setAcceptThirdPartyCookies(loginWeb, true);
+        loginWeb.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                String scheme = request.getUrl().getScheme();
+                // Block deep-links (bilibili://, snssdk1128://, xhsdiscover://, etc.) from hijacking in-app login
+                return !"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme);
+            }
+        });
+        loginWeb.loadUrl(startUrl);
 
-        ytWeb.setLayoutParams(new FrameLayout.LayoutParams(
+        loginWeb.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                (int) (getResources().getDisplayMetrics().heightPixels * 0.70f)));
+                (int) (getResources().getDisplayMetrics().heightPixels * 0.72f)));
 
         new AlertDialog.Builder(this)
-                .setTitle("YouTube 登录 / 过人机验证")
-                .setView(ytWeb)
-                .setPositiveButton("完成并保存", (d, w) -> {
+                .setTitle(title)
+                .setView(loginWeb)
+                .setPositiveButton("完成并保存 Cookie", (d, w) -> {
                     cm.flush();
-                    String ck1 = cm.getCookie("https://www.youtube.com");
-                    String ck2 = cm.getCookie("https://m.youtube.com");
-                    String merged = (ck1 != null && !ck1.isEmpty()) ? ck1 : (ck2 != null ? ck2 : "");
+                    java.util.Map<String, String> jar = new java.util.LinkedHashMap<>();
+                    for (String dom : domains) {
+                        String raw = cm.getCookie(dom);
+                        if (raw == null || raw.isEmpty()) continue;
+                        for (String part : raw.split(";")) {
+                            String kv = part.trim();
+                            int eq = kv.indexOf('=');
+                            if (eq > 0) {
+                                jar.put(kv.substring(0, eq).trim(), kv.substring(eq + 1).trim());
+                            }
+                        }
+                    }
+                    StringBuilder sb = new StringBuilder();
+                    for (java.util.Map.Entry<String, String> e : jar.entrySet()) {
+                        if (sb.length() > 0) sb.append("; ");
+                        sb.append(e.getKey()).append("=").append(e.getValue());
+                    }
+                    String merged = sb.toString();
                     if (webView != null && pageLoaded) {
                         webView.evaluateJavascript(
-                                "if(window.__onYtCookieSaved)window.__onYtCookieSaved(" + JSONObject.quote(merged) + ");",
+                                "if(window.__onPlatformCookieSaved)window.__onPlatformCookieSaved("
+                                        + JSONObject.quote(id) + "," + JSONObject.quote(merged) + ");",
                                 null);
                     }
-                    ytWeb.destroy();
+                    loginWeb.destroy();
                 })
-                .setNegativeButton("取消", (d, w) -> ytWeb.destroy())
-                .setOnCancelListener(d -> ytWeb.destroy())
+                .setNegativeButton("取消", (d, w) -> loginWeb.destroy())
+                .setOnCancelListener(d -> loginWeb.destroy())
                 .show();
     }
 }

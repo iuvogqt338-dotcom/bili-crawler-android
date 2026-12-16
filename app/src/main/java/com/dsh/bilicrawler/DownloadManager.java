@@ -1,7 +1,13 @@
 package com.dsh.bilicrawler;
 
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.media.MediaScannerConnection;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -545,6 +551,7 @@ public final class DownloadManager {
 
             for (String fp : job.files) {
                 MediaScannerConnection.scanFile(ctx, new String[]{fp}, null, null);
+                publishToSystemDownloadsIfPrivate(fp);
             }
 
             JSONObject rec = new JSONObject();
@@ -774,6 +781,41 @@ public final class DownloadManager {
         }
         //noinspection ResultOfMethodCallIgnored
         src.delete();
+    }
+
+    private void publishToSystemDownloadsIfPrivate(String filePath) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        try {
+            File src = new File(filePath);
+            if (!src.isFile()) return;
+            File pubDl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            if (pubDl != null && src.getAbsolutePath().startsWith(pubDl.getAbsolutePath())) {
+                return; // Already saved directly inside system Download folder
+            }
+            ContentResolver cr = ctx.getContentResolver();
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Downloads.DISPLAY_NAME, src.getName());
+            String lower = src.getName().toLowerCase(Locale.ROOT);
+            String mime = lower.endsWith(".mp4") ? "video/mp4"
+                    : (lower.endsWith(".m4a") ? "audio/mp4"
+                    : (lower.endsWith(".jpg") ? "image/jpeg" : "application/octet-stream"));
+            cv.put(MediaStore.Downloads.MIME_TYPE, mime);
+            cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            cv.put(MediaStore.Downloads.IS_PENDING, 1);
+            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri == null) return;
+            try (java.io.FileInputStream fis = new java.io.FileInputStream(src);
+                 java.io.OutputStream os = cr.openOutputStream(uri)) {
+                if (os != null) {
+                    byte[] buf = new byte[131072];
+                    int n;
+                    while ((n = fis.read(buf)) > 0) os.write(buf, 0, n);
+                }
+            }
+            cv.clear();
+            cv.put(MediaStore.Downloads.IS_PENDING, 0);
+            cr.update(uri, cv, null, null);
+        } catch (Exception ignored) {}
     }
 
     private static void deleteRecursive(File f) {
