@@ -1035,6 +1035,17 @@
             <details class="manual-details">
               <summary>其他平台 Cookie（可选 · 遇到风控验证时填入）</summary>
               <div style="display:grid;gap:8px;margin-top:10px">
+                <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px;background:var(--raised);border:1px solid var(--line)">
+                  <div style="min-width:0">
+                    <div style="font-size:13px;font-weight:600">YouTube 验证</div>
+                    <div id="yt-cookie-status" style="font-size:12px;color:var(--muted)">未验证（遇到人机拦截时点击右侧登录）</div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex:0 0 auto">
+                    <button class="btn sm pri" id="yt-login-btn" type="button">登录 / 验证</button>
+                    <button class="btn sm danger" id="yt-clear-btn" type="button" hidden>清除</button>
+                  </div>
+                </div>
+                <input id="yt-cookie-input" type="password" autocomplete="off" placeholder="YouTube Cookie（也可手动粘贴）" />
                 <input id="dy-cookie-input" type="password" autocomplete="off" placeholder="抖音 Cookie（留空则免登录直连）" />
                 <input id="xhs-cookie-input" type="password" autocomplete="off" placeholder="小红书 web_session / Cookie（可选）" />
                 <input id="ks-cookie-input" type="password" autocomplete="off" placeholder="快手 Cookie（可选）" />
@@ -1531,7 +1542,19 @@
     }).catch((e) => {
       $("#result").classList.remove("show");
       $("#miss").hidden = false;
-      $("#miss").innerHTML = "<strong>解析失败。</strong>" + esc(e.message || e);
+      const msg = String(e.message || e);
+      let extra = "";
+      if (msg.indexOf("YouTube") >= 0 && msg.indexOf("设置") >= 0) {
+        extra = '<div style="margin-top:10px"><button type="button" class="btn sm pri" id="miss-yt-go">去设置登录 / 验证 YouTube</button></div>';
+      }
+      $("#miss").innerHTML = "<strong>解析失败。</strong>" + esc(msg) + extra;
+      const go = $("#miss-yt-go");
+      if (go) go.addEventListener("click", () => {
+        switchNav("settings");
+        const md = document.querySelector(".manual-details");
+        if (md) md.open = true;
+        if (window.AndroidApp && window.AndroidApp.openYoutubeLogin) window.AndroidApp.openYoutubeLogin();
+      });
     }).finally(() => {
       btn.disabled = false;
       btn.textContent = "解析";
@@ -1811,6 +1834,11 @@
     }
     $("#settings-concurrency").value = String(s.concurrency || (state.health && state.health.concurrency) || 3);
     $("#settings-codec").value = s.codec || "avc";
+    if ($("#yt-cookie-status")) {
+      const ytOk = Boolean(s.yt_cookie_set);
+      $("#yt-cookie-status").textContent = ytOk ? "已保存 YouTube Cookie" : "未验证（遇到人机拦截时点击右侧登录）";
+      $("#yt-clear-btn").hidden = !ytOk;
+    }
     if (s.kind) applyKind(s.kind, false);
     paintLogin(data.login);
   }
@@ -1834,6 +1862,8 @@
     };
     const cookie = $("#cookie-input").value.trim();
     if (cookie) patch.cookie = cookie;
+    const ytCk = $("#yt-cookie-input") ? $("#yt-cookie-input").value.trim() : "";
+    if (ytCk) patch.yt_cookie = ytCk;
     const dyCk = $("#dy-cookie-input") ? $("#dy-cookie-input").value.trim() : "";
     if (dyCk) patch.dy_cookie = dyCk;
     const xhsCk = $("#xhs-cookie-input") ? $("#xhs-cookie-input").value.trim() : "";
@@ -1846,7 +1876,7 @@
     jpost("/api/settings", patch).then((r) => {
       if (!r || !r.ok) throw new Error((r && r.error) || "保存失败");
       $("#cookie-input").value = "";
-      ["#dy-cookie-input", "#xhs-cookie-input", "#ks-cookie-input", "#wb-cookie-input"].forEach((id) => {
+      ["#yt-cookie-input", "#dy-cookie-input", "#xhs-cookie-input", "#ks-cookie-input", "#wb-cookie-input"].forEach((id) => {
         if ($(id)) $(id).value = "";
       });
       applySettings({ settings: r.settings || {}, login: r.login });
@@ -2182,6 +2212,32 @@
   });
   $("#settings-theme").addEventListener("change", (e) => applyThemePref(e.target.value));
   $("#settings-save").addEventListener("click", saveSettings);
+  if ($("#yt-login-btn")) {
+    $("#yt-login-btn").addEventListener("click", () => {
+      if (window.AndroidApp && window.AndroidApp.openYoutubeLogin) {
+        window.AndroidApp.openYoutubeLogin();
+      } else {
+        toast("请在手机 App 内打开设置使用网页登录", "bad");
+      }
+    });
+  }
+  if ($("#yt-clear-btn")) {
+    $("#yt-clear-btn").addEventListener("click", () => {
+      jpost("/api/settings", { yt_cookie: "" }).then((r) => {
+        if (r && r.ok) applySettings({ settings: r.settings || {}, login: r.login });
+        toast("已清除 YouTube Cookie");
+      }).catch(() => {});
+    });
+  }
+  window.__onYtCookieSaved = function (ck) {
+    if (!ck) { toast("未获取到 Cookie，请先完成登录或验证", "bad"); return; }
+    jpost("/api/settings", { yt_cookie: ck }).then((r) => {
+      if (r && r.ok) {
+        applySettings({ settings: r.settings || {}, login: r.login });
+        toast("YouTube Cookie 已保存，请重新解析", "ok");
+      }
+    }).catch(() => toast("保存 Cookie 失败", "bad"));
+  };
 
   window.__receiveSharedText = function (text) {
     if (!text) return;

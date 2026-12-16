@@ -10,6 +10,7 @@ import java.net.URL;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -326,47 +327,39 @@ public final class PlatformExtractor {
     // ───────────────────────── Xiaohongshu ─────────────────────────
     private ParsedMedia parseXhs(String url) throws Exception {
         String cookie = store.getPlatformCookie("XHS");
-        String finalUrl = followRedirects(url, BiliClient.UA_PC, cookie);
+        String finalUrl = followRedirects(url, BiliClient.UA_MB, cookie);
         String noteId = firstGroup(finalUrl, "/(?:explore|discovery/item|item)/([a-zA-Z0-9]+)");
 
-        Map<String, String> h = headers(BiliClient.UA_PC, "https://www.xiaohongshu.com/", cookie);
-        String html = httpGetText(finalUrl, h);
-        String rawState = firstGroup(html, "window\\.__INITIAL_STATE__\\s*=\\s*(\\{.*?\\})\\s*</script>");
-        if (rawState.isEmpty()) {
-            rawState = firstGroup(html, "window\\.__INITIAL_STATE__\\s*=\\s*(\\{.*\\})");
-        }
-        if (rawState.isEmpty()) {
-            throw new BiliClient.BiliException(-1, "小红书页面未返回笔记数据（可能需在设置中填写小红书 Cookie）");
-        }
-        rawState = rawState.replaceAll("\\bundefined\\b", "null");
-        JSONObject root = new JSONObject(rawState);
-        JSONObject noteSection = root.optJSONObject("note");
-        JSONObject map = noteSection != null ? noteSection.optJSONObject("noteDetailMap") : null;
         JSONObject note = null;
-        if (map != null) {
-            if (!noteId.isEmpty() && map.optJSONObject(noteId) != null) {
-                note = map.getJSONObject(noteId).optJSONObject("note");
-            }
-            if (note == null) {
-                Iterator<String> it = map.keys();
-                while (it.hasNext()) {
-                    JSONObject entry = map.optJSONObject(it.next());
-                    if (entry != null && entry.optJSONObject("note") != null) {
-                        note = entry.getJSONObject("note");
-                        break;
-                    }
-                }
-            }
-        }
+        // 1. Mobile UA returns noteData.data.noteData on /discovery/item/... without needing login
+        try {
+            Map<String, String> mh = headers(BiliClient.UA_MB, "https://www.xiaohongshu.com/", cookie);
+            String mHtml = httpGetText(finalUrl, mh);
+            note = extractXhsNoteFromHtml(mHtml, noteId);
+        } catch (Exception ignored) {}
+
+        // 2. Fallback: PC UA on /explore/<id> (with optional xhs_cookie)
         if (note == null) {
-            throw new BiliClient.BiliException(-1, "未找到小红书笔记详情");
+            try {
+                String pcUrl = finalUrl.contains("/discovery/item/")
+                        ? finalUrl.replace("/discovery/item/", "/explore/")
+                        : finalUrl;
+                Map<String, String> ph = headers(BiliClient.UA_PC, "https://www.xiaohongshu.com/", cookie);
+                String pHtml = httpGetText(pcUrl, ph);
+                note = extractXhsNoteFromHtml(pHtml, noteId);
+            } catch (Exception ignored) {}
         }
+
+        if (note == null) {
+            throw new BiliClient.BiliException(-1, "未能读取小红书笔记详情（可尝试在设置填入小红书 Cookie）");
+        }
+
         String id = note.optString("noteId", noteId.isEmpty() ? "xhs" : noteId);
         String title = note.optString("title", "").trim();
         String desc = note.optString("desc", "").trim();
         if (title.isEmpty()) title = desc.isEmpty() ? ("小红书视频 " + id) : desc;
         JSONObject user = note.optJSONObject("user");
-        String author = user != null ? user.optString("nickname", "") : "";
+        String author = user != null ? user.optString("nickName", user.optString("nickname", "")) : "";
 
         String cover = "";
         JSONArray imgs = note.optJSONArray("imageList");
@@ -374,7 +367,13 @@ public final class PlatformExtractor {
             JSONObject img0 = imgs.optJSONObject(0);
             if (img0 != null) {
                 cover = img0.optString("urlDefault", img0.optString("url", ""));
+                if (cover.isEmpty() && img0.optJSONArray("infoList") != null && img0.getJSONArray("infoList").length() > 0) {
+                    cover = img0.getJSONArray("infoList").getJSONObject(0).optString("url", "");
+                }
             }
+        }
+        if (cover.isEmpty() && note.optJSONObject("cover") != null) {
+            cover = note.getJSONObject("cover").optString("url", "");
         }
         cover = forceHttps(cover);
 
@@ -384,7 +383,13 @@ public final class PlatformExtractor {
         }
         JSONObject media = video.optJSONObject("media");
         JSONObject stream = media != null ? media.optJSONObject("stream") : null;
-        int dur = video.optJSONObject("capa") != null ? video.getJSONObject("capa").optInt("duration", 0) : 0;
+        int dur = 0;
+        if (media != null && media.optJSONObject("video") != null) {
+            dur = media.getJSONObject("video").optInt("duration", 0);
+        }
+        if (dur <= 0 && video.optJSONObject("capa") != null) {
+            dur = video.getJSONObject("capa").optInt("duration", 0);
+        }
 
         List<StreamOption> streams = new ArrayList<>();
         if (stream != null) {
@@ -412,9 +417,47 @@ public final class PlatformExtractor {
         if (streams.isEmpty()) {
             throw new BiliClient.BiliException(-1, "未能从小红书笔记提取出视频直链");
         }
-        Map<String, String> dlHeaders = headers(BiliClient.UA_PC, "https://www.xiaohongshu.com/", "");
+        Map<String, String> dlHeaders = headers(BiliClient.UA_MB, "https://www.xiaohongshu.com/", "");
         return new ParsedMedia("XHS:" + id, "XHS", "小红书", id, url, title, author, dur,
                 cover, desc, streams.get(0).videoUrl, streams, dlHeaders);
+    }
+
+    private static JSONObject extractXhsNoteFromHtml(String html, String noteId) {
+        try {
+            String rawState = firstGroup(html, "window\\.__INITIAL_STATE__\\s*=\\s*(\\{.*?\\})\\s*</script>");
+            if (rawState.isEmpty()) rawState = firstGroup(html, "window\\.__INITIAL_STATE__\\s*=\\s*(\\{.*\\})");
+            if (rawState.isEmpty()) return null;
+            rawState = rawState.replaceAll("\\bundefined\\b", "null");
+            JSONObject root = new JSONObject(rawState);
+
+            // Mobile SSR path: noteData.data.noteData
+            JSONObject ndWrap = root.optJSONObject("noteData");
+            if (ndWrap != null) {
+                JSONObject ndData = ndWrap.optJSONObject("data");
+                JSONObject nd = ndData != null ? ndData.optJSONObject("noteData") : null;
+                if (nd != null && (nd.has("noteId") || nd.has("video") || nd.has("imageList"))) {
+                    return nd;
+                }
+            }
+
+            // PC SSR path: note.noteDetailMap[id].note
+            JSONObject noteSection = root.optJSONObject("note");
+            JSONObject map = noteSection != null ? noteSection.optJSONObject("noteDetailMap") : null;
+            if (map != null) {
+                if (!noteId.isEmpty() && map.optJSONObject(noteId) != null) {
+                    JSONObject n = map.getJSONObject(noteId).optJSONObject("note");
+                    if (n != null) return n;
+                }
+                Iterator<String> it = map.keys();
+                while (it.hasNext()) {
+                    JSONObject entry = map.optJSONObject(it.next());
+                    if (entry != null && entry.optJSONObject("note") != null) {
+                        return entry.getJSONObject("note");
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return null;
     }
 
     // ───────────────────────── Kuaishou ─────────────────────────
@@ -630,19 +673,26 @@ public final class PlatformExtractor {
             throw new BiliClient.BiliException(-1, "未从链接中识别出 YouTube 视频 ID");
         }
 
+        String ytCookie = store.getPlatformCookie("YT");
         String watchHtml = "";
         String apiKey = "";
+        String visitorData = "";
         JSONObject player = null;
+        String lastReason = "";
         try {
-            Map<String, String> h = headers(BiliClient.UA_PC, "https://www.youtube.com/", "");
+            Map<String, String> h = headers(BiliClient.UA_PC, "https://www.youtube.com/", ytCookie);
             watchHtml = httpGetText("https://www.youtube.com/watch?v=" + vid + "&hl=zh-CN", h);
             apiKey = firstGroup(watchHtml, "\"INNERTUBE_API_KEY\"\\s*:\\s*\"([^\"]+)\"");
+            visitorData = firstGroup(watchHtml, "\"VISITOR_DATA\"\\s*:\\s*\"([^\"]+)\"");
         } catch (Exception ignored) {}
+
+        String sapisidHash = computeSapisidHash(ytCookie, "https://www.youtube.com");
 
         String[][] clients = {
                 {"ANDROID_VR", "1.71.26", "32", "com.google.android.apps.youtube.vr.oculus/1.71.26 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"},
                 {"IOS", "21.26.4", "", "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3 like Mac OS X;)"},
-                {"ANDROID", "19.09.37", "30", "com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip"}
+                {"TVHTML5", "7.20250212.16.00", "", "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"},
+                {"WEB", "2.20250212.01.00", "", BiliClient.UA_PC}
         };
 
         if (!apiKey.isEmpty()) {
@@ -654,17 +704,28 @@ public final class PlatformExtractor {
                             .put("hl", "zh-CN")
                             .put("gl", "US");
                     if (!cli[2].isEmpty()) clientObj.put("androidSdkVersion", Integer.parseInt(cli[2]));
+                    if (!visitorData.isEmpty()) clientObj.put("visitorData", visitorData);
                     JSONObject body = new JSONObject()
                             .put("context", new JSONObject().put("client", clientObj))
                             .put("videoId", vid)
                             .put("contentCheckOk", true)
                             .put("racyCheckOk", true);
-                    Map<String, String> h = headers(cli[3], "https://www.youtube.com/", "");
+                    Map<String, String> h = headers(cli[3], "https://www.youtube.com/", ytCookie);
+                    if (!visitorData.isEmpty()) h.put("X-Goog-Visitor-Id", visitorData);
+                    if (!sapisidHash.isEmpty()) {
+                        h.put("Origin", "https://www.youtube.com");
+                        h.put("X-Origin", "https://www.youtube.com");
+                        h.put("Authorization", "SAPISIDHASH " + sapisidHash);
+                    }
                     String resp = httpPostJson("https://www.youtube.com/youtubei/v1/player?key=" + apiKey, body.toString(), h);
                     JSONObject candidate = new JSONObject(resp);
                     if (hasDirectYtUrls(candidate)) {
                         player = candidate;
                         break;
+                    }
+                    JSONObject ps = candidate.optJSONObject("playabilityStatus");
+                    if (ps != null && !ps.optString("reason", "").isEmpty()) {
+                        lastReason = ps.optString("reason", "");
                     }
                 } catch (Exception ignored) {}
             }
@@ -676,12 +737,20 @@ public final class PlatformExtractor {
                 try {
                     JSONObject candidate = new JSONObject(rawPlayer);
                     if (hasDirectYtUrls(candidate)) player = candidate;
+                    else if (lastReason.isEmpty() && candidate.optJSONObject("playabilityStatus") != null) {
+                        lastReason = candidate.getJSONObject("playabilityStatus").optString("reason", "");
+                    }
                 } catch (Exception ignored) {}
             }
         }
 
         if (player == null || player.optJSONObject("streamingData") == null) {
-            throw new BiliClient.BiliException(-1, "YouTube 视频解析失败（可能需要网络代理，或视频受限/加密保护）");
+            if (!lastReason.isEmpty() && (lastReason.contains("登录") || lastReason.contains("bot") || lastReason.contains("Sign in"))) {
+                throw new BiliClient.BiliException(-1, "YouTube 风控拦截（" + lastReason + "）：请在「设置 → YouTube 登录/验证」点登录一次即可解锁");
+            }
+            throw new BiliClient.BiliException(-1, lastReason.isEmpty()
+                    ? "YouTube 解析失败（若当前节点被风控，请在「设置」里登录一次 YouTube 账号）"
+                    : ("YouTube 返回：" + lastReason));
         }
 
         JSONObject vd = player.optJSONObject("videoDetails");
@@ -779,6 +848,33 @@ public final class PlatformExtractor {
             }
         }
         return false;
+    }
+
+    private static String computeSapisidHash(String cookie, String origin) {
+        if (cookie == null || cookie.isEmpty()) return "";
+        String sapisid = "";
+        for (String part : cookie.split(";")) {
+            String kv = part.trim();
+            int eq = kv.indexOf('=');
+            if (eq <= 0) continue;
+            String k = kv.substring(0, eq).trim();
+            if ("SAPISID".equals(k) || "__Secure-3PAPISID".equals(k)) {
+                sapisid = kv.substring(eq + 1).trim();
+                break;
+            }
+        }
+        if (sapisid.isEmpty()) return "";
+        try {
+            long ts = System.currentTimeMillis() / 1000L;
+            String raw = ts + " " + sapisid + " " + origin;
+            MessageDigest md = MessageDigest.getInstance("SHA-1");
+            byte[] dig = md.digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(40);
+            for (byte b : dig) hex.append(String.format(Locale.ROOT, "%02x", b & 0xFF));
+            return ts + "_" + hex;
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     // ───────────────────────── Shared HTTP & JSON Helpers ─────────────────────────
@@ -912,5 +1008,32 @@ public final class PlatformExtractor {
             if (s.label.equals(label)) return true;
         }
         return false;
+    }
+
+    private static String computeSapisidHash(String cookie, String origin) {
+        if (cookie == null || cookie.isEmpty()) return "";
+        String sapisid = "";
+        for (String part : cookie.split(";")) {
+            String kv = part.trim();
+            int eq = kv.indexOf('=');
+            if (eq <= 0) continue;
+            String k = kv.substring(0, eq).trim();
+            if ("SAPISID".equals(k) || "__Secure-3PAPISID".equals(k)) {
+                sapisid = kv.substring(eq + 1).trim();
+                break;
+            }
+        }
+        if (sapisid.isEmpty()) return "";
+        try {
+            long ts = System.currentTimeMillis() / 1000L;
+            String raw = ts + " " + sapisid + " " + origin;
+            MessageDigest md = MessageDigest.getInstance("SHA-1");
+            byte[] dig = md.digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(40);
+            for (byte b : dig) hex.append(String.format(Locale.ROOT, "%02x", b & 0xFF));
+            return ts + "_" + hex;
+        } catch (Exception e) {
+            return "";
+        }
     }
 }

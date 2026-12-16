@@ -21,6 +21,7 @@ import android.os.IBinder;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -326,5 +327,47 @@ public final class MainActivity extends Activity {
             } catch (Exception ignored) {}
             return false;
         }
+
+        @JavascriptInterface
+        public void openYoutubeLogin() {
+            runOnUiThread(() -> showYoutubeLoginDialog());
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void showYoutubeLoginDialog() {
+        WebView ytWeb = new WebView(this);
+        WebSettings ws = ytWeb.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setUserAgentString(BiliClient.UA_PC);
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(ytWeb, true);
+        ytWeb.setWebViewClient(new WebViewClient());
+        ytWeb.loadUrl("https://www.youtube.com/");
+
+        ytWeb.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (int) (getResources().getDisplayMetrics().heightPixels * 0.70f)));
+
+        new AlertDialog.Builder(this)
+                .setTitle("YouTube 登录 / 过人机验证")
+                .setView(ytWeb)
+                .setPositiveButton("完成并保存", (d, w) -> {
+                    cm.flush();
+                    String ck1 = cm.getCookie("https://www.youtube.com");
+                    String ck2 = cm.getCookie("https://m.youtube.com");
+                    String merged = (ck1 != null && !ck1.isEmpty()) ? ck1 : (ck2 != null ? ck2 : "");
+                    if (webView != null && pageLoaded) {
+                        webView.evaluateJavascript(
+                                "if(window.__onYtCookieSaved)window.__onYtCookieSaved(" + JSONObject.quote(merged) + ");",
+                                null);
+                    }
+                    ytWeb.destroy();
+                })
+                .setNegativeButton("取消", (d, w) -> ytWeb.destroy())
+                .setOnCancelListener(d -> ytWeb.destroy())
+                .show();
     }
 }

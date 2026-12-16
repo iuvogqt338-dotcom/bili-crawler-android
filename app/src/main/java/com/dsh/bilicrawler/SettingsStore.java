@@ -83,7 +83,7 @@ public final class SettingsStore {
                 String raw = readText(settingsFile);
                 JSONObject obj = new JSONObject(raw);
                 for (String key : new String[]{
-                        "cookie", "dy_cookie", "xhs_cookie", "ks_cookie", "wb_cookie",
+                        "cookie", "dy_cookie", "xhs_cookie", "ks_cookie", "wb_cookie", "yt_cookie",
                         "dir", "quality", "kind", "codec", "name_tpl"
                 }) {
                     if (obj.has(key)) {
@@ -104,7 +104,7 @@ public final class SettingsStore {
             if (patch != null) {
                 try {
                     for (String key : new String[]{
-                        "cookie", "dy_cookie", "xhs_cookie", "ks_cookie", "wb_cookie",
+                        "cookie", "dy_cookie", "xhs_cookie", "ks_cookie", "wb_cookie", "yt_cookie",
                         "dir", "quality", "kind", "codec", "name_tpl"
                 }) {
                         if (patch.has(key)) {
@@ -137,6 +137,7 @@ public final class SettingsStore {
             case "XHS": key = "xhs_cookie"; break;
             case "KS": key = "ks_cookie"; break;
             case "WB": key = "wb_cookie"; break;
+            case "YT": key = "yt_cookie"; break;
             default: return "";
         }
         return loadSettings().optString(key, "").trim();
@@ -212,6 +213,7 @@ public final class SettingsStore {
             d.put("xhs_cookie", "");
             d.put("ks_cookie", "");
             d.put("wb_cookie", "");
+            d.put("yt_cookie", "");
             d.put("dir", "");
             d.put("quality", "1080P");
             d.put("kind", "video");

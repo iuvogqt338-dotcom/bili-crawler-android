@@ -253,6 +253,7 @@ public final class LocalServer {
             JSONObject st = store.loadSettings();
             String ck = store.getCookie();
             st.put("cookie", ck.isEmpty() ? "" : ("已设置(" + ck.length() + " 字)"));
+            st.put("yt_cookie_set", !store.getPlatformCookie("YT").isEmpty());
             st.put("dir", store.getEffectiveDir());
             sendJson(out, method, new JSONObject().put("ok", true).put("settings", st).put("login", bili.loginState()), 200);
             return;
@@ -353,9 +354,10 @@ public final class LocalServer {
         if ("/api/settings".equals(path)) {
             JSONObject saved = store.saveSettings(body);
             JSONObject clean = new JSONObject(saved.toString());
-            for (String ck : new String[]{"cookie", "dy_cookie", "xhs_cookie", "ks_cookie", "wb_cookie"}) {
+            for (String ck : new String[]{"cookie", "dy_cookie", "xhs_cookie", "ks_cookie", "wb_cookie", "yt_cookie"}) {
                 clean.remove(ck);
             }
+            clean.put("yt_cookie_set", !store.getPlatformCookie("YT").isEmpty());
             clean.put("dir", store.getEffectiveDir());
             sendJson(out, "POST", new JSONObject()
                     .put("ok", true)
