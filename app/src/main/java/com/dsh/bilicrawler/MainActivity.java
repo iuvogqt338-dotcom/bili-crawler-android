@@ -1,0 +1,296 @@
+package com.dsh.bilicrawler;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.IBinder;
+import android.provider.Settings;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import org.json.JSONObject;
+
+/**
+ * Main host activity embedding the WebView UI, Android permission prompts,
+ * Share-intent handler, fullscreen video, and clipboard bridge.
+ */
+public final class MainActivity extends Activity {
+    private static final int REQ_PERMS = 101;
+
+    private WebView webView;
+    private FrameLayout rootLayout;
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+
+    private boolean bound = false;
+    private boolean pageLoaded = false;
+    private String pendingShareText = null;
+    private boolean promptedStorage = false;
+
+    private final ServiceConnection conn = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder service) {
+            bound = true;
+            CrawlerService.LocalBinder binder = (CrawlerService.LocalBinder) service;
+            int port = binder.getPort();
+            if (port > 0 && webView != null && webView.getUrl() == null) {
+                webView.loadUrl("http://127.0.0.1:" + port + "/");
+            }
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            bound = false;
+        }
+    };
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(Color.parseColor("#141415"));
+
+        webView = new WebView(this);
+        webView.setBackgroundColor(Color.parseColor("#141415"));
+        WebSettings ws = webView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setDatabaseEnabled(true);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        ws.setAllowFileAccess(true);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+
+        webView.addJavascriptInterface(new AndroidBridge(), "AndroidApp");
+
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                String host = uri.getHost();
+                if ("127.0.0.1".equals(host) || "localhost".equals(host)) {
+                    return false;
+                }
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (Exception ignored) {}
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                pageLoaded = true;
+                deliverPendingShare();
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (customView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                customView = view;
+                customViewCallback = callback;
+                customView.setBackgroundColor(Color.BLACK);
+                rootLayout.addView(customView, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                webView.setVisibility(View.GONE);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                if (customView == null) return;
+                rootLayout.removeView(customView);
+                customView = null;
+                if (customViewCallback != null) {
+                    customViewCallback.onCustomViewHidden();
+                    customViewCallback = null;
+                }
+                webView.setVisibility(View.VISIBLE);
+            }
+        });
+
+        rootLayout.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(rootLayout);
+
+        extractShareIntent(getIntent());
+        requestPermissionsIfNeeded();
+
+        Intent svc = new Intent(this, CrawlerService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(svc);
+        } else {
+            startService(svc);
+        }
+        bindService(svc, conn, Context.BIND_AUTO_CREATE);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        extractShareIntent(intent);
+        deliverPendingShare();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null && pageLoaded) {
+            webView.evaluateJavascript("if(window.__refreshDirAfterPerm)window.__refreshDirAfterPerm();", null);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (bound) {
+            try { unbindService(conn); } catch (Exception ignored) {}
+            bound = false;
+        }
+        if (webView != null) {
+            webView.destroy();
+        }
+        super.onDestroy();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        if (customView != null) {
+            rootLayout.removeView(customView);
+            customView = null;
+            if (customViewCallback != null) {
+                customViewCallback.onCustomViewHidden();
+                customViewCallback = null;
+            }
+            webView.setVisibility(View.VISIBLE);
+            return;
+        }
+        if (webView != null && pageLoaded) {
+            webView.evaluateJavascript("(function(){return window.__handleBack?window.__handleBack():false;})()", val -> {
+                if ("true".equals(val)) return;
+                runOnUiThread(() -> {
+                    if (webView.canGoBack()) {
+                        webView.goBack();
+                    } else {
+                        MainActivity.super.onBackPressed();
+                    }
+                });
+            });
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    private void extractShareIntent(Intent intent) {
+        if (intent == null) return;
+        if (Intent.ACTION_SEND.equals(intent.getAction()) && "text/plain".equals(intent.getType())) {
+            String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (text != null && !text.trim().isEmpty()) {
+                pendingShareText = text.trim();
+            }
+        }
+    }
+
+    private void deliverPendingShare() {
+        if (!pageLoaded || pendingShareText == null || webView == null) return;
+        String text = pendingShareText;
+        pendingShareText = null;
+        String quoted = JSONObject.quote(text);
+        webView.evaluateJavascript(
+                "if(window.__receiveSharedText){window.__receiveSharedText(" + quoted + ");}", null);
+    }
+
+    private void requestPermissionsIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_PERMS);
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!Environment.isExternalStorageManager() && !promptedStorage) {
+                promptedStorage = true;
+                new AlertDialog.Builder(this)
+                        .setTitle("存储权限说明")
+                        .setMessage("为了把视频保存到手机 Download/DSH-Go/videos 公共目录，请授予「所有文件访问权限」。\n\n如果暂不授予，视频将保存在应用私有目录内。")
+                        .setPositiveButton("去开启", (d, w) -> {
+                            try {
+                                Intent i = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+                                i.setData(Uri.parse("package:" + getPackageName()));
+                                startActivity(i);
+                            } catch (Exception e) {
+                                try {
+                                    startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                                } catch (Exception ignored) {}
+                            }
+                        })
+                        .setNegativeButton("暂不", null)
+                        .show();
+            }
+        } else if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+            if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{
+                        Manifest.permission.READ_EXTERNAL_STORAGE,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE
+                }, REQ_PERMS);
+            }
+        }
+    }
+
+    public final class AndroidBridge {
+        @JavascriptInterface
+        public boolean isApp() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public String readClipboard() {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null
+                        && cm.getPrimaryClip().getItemCount() > 0) {
+                    CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(MainActivity.this);
+                    return cs != null ? cs.toString() : "";
+                }
+            } catch (Exception ignored) {}
+            return "";
+        }
+
+        @JavascriptInterface
+        public boolean copyText(String text) {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("bili-crawler", text == null ? "" : text));
+                    return true;
+                }
+            } catch (Exception ignored) {}
+            return false;
+        }
+    }
+}
