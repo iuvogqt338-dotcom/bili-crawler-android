@@ -303,14 +303,16 @@ public final class PlatformExtractor {
                 JSONObject val = loader.optJSONObject(keys.next());
                 if (val == null) continue;
                 JSONObject res = val.optJSONObject("videoInfoRes");
-                if (res != null && res.optJSONArray("item_list") != null && res.getJSONArray("item_list").length() > 0) {
-                    return res.getJSONArray("item_list").optJSONObject(0);
+                JSONArray items = res != null ? res.optJSONArray("item_list") : null;
+                if (items != null && items.length() > 0) {
+                    return items.optJSONObject(0);
                 }
             }
         }
         JSONObject app = root.optJSONObject("app");
-        if (app != null && app.optJSONObject("videoInfoRes") != null) {
-            JSONArray list = app.getJSONObject("videoInfoRes").optJSONArray("item_list");
+        JSONObject appRes = app != null ? app.optJSONObject("videoInfoRes") : null;
+        if (appRes != null) {
+            JSONArray list = appRes.optJSONArray("item_list");
             if (list != null && list.length() > 0) return list.optJSONObject(0);
         }
         return null;
