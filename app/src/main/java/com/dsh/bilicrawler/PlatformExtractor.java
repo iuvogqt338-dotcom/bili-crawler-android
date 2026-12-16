@@ -1009,31 +1009,4 @@ public final class PlatformExtractor {
         }
         return false;
     }
-
-    private static String computeSapisidHash(String cookie, String origin) {
-        if (cookie == null || cookie.isEmpty()) return "";
-        String sapisid = "";
-        for (String part : cookie.split(";")) {
-            String kv = part.trim();
-            int eq = kv.indexOf('=');
-            if (eq <= 0) continue;
-            String k = kv.substring(0, eq).trim();
-            if ("SAPISID".equals(k) || "__Secure-3PAPISID".equals(k)) {
-                sapisid = kv.substring(eq + 1).trim();
-                break;
-            }
-        }
-        if (sapisid.isEmpty()) return "";
-        try {
-            long ts = System.currentTimeMillis() / 1000L;
-            String raw = ts + " " + sapisid + " " + origin;
-            MessageDigest md = MessageDigest.getInstance("SHA-1");
-            byte[] dig = md.digest(raw.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder(40);
-            for (byte b : dig) hex.append(String.format(Locale.ROOT, "%02x", b & 0xFF));
-            return ts + "_" + hex;
-        } catch (Exception e) {
-            return "";
-        }
-    }
 }
