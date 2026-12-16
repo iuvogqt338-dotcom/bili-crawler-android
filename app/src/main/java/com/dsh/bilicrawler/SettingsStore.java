@@ -99,14 +99,17 @@ public final class SettingsStore {
         synchronized (settingsLock) {
             JSONObject cur = loadSettings();
             if (patch != null) {
-                for (String key : new String[]{"cookie", "dir", "quality", "kind", "codec", "name_tpl"}) {
-                    if (patch.has(key)) {
-                        cur.put(key, patch.optString(key, "").trim());
+                try {
+                    for (String key : new String[]{"cookie", "dir", "quality", "kind", "codec", "name_tpl"}) {
+                        if (patch.has(key)) {
+                            cur.put(key, patch.optString(key, "").trim());
+                        }
                     }
-                }
-                if (patch.has("concurrency")) {
-                    int c = patch.optInt("concurrency", 3);
-                    cur.put("concurrency", Math.max(1, Math.min(5, c)));
+                    if (patch.has("concurrency")) {
+                        int c = patch.optInt("concurrency", 3);
+                        cur.put("concurrency", Math.max(1, Math.min(5, c)));
+                    }
+                } catch (Exception ignored) {
                 }
             }
             writeTextAtomic(settingsFile, cur.toString());
