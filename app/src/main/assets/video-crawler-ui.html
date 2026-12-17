@@ -9,18 +9,22 @@
     --bg: #fafafa;
     --deep: #f4f4f5;
     --card: #ffffff;
-    --raised: #f0f0f2;
+    --raised: #f4f4f5;
+    --thumb: #ffffff;
     --ink: #171717;
     --sub: #525252;
     --muted: #737373;
     --line: rgba(23, 23, 23, 0.08);
     --line-strong: rgba(23, 23, 23, 0.14);
-    --accent: #16a34a;
+    --accent: #15803d;
     --accent-ink: #15803d;
-    --accent-soft: rgba(22, 163, 74, 0.10);
+    --accent-fg: #ffffff;
+    --accent-soft: rgba(21, 128, 61, 0.10);
     --pri-bg: #171717;
     --pri-ink: #ffffff;
     --bad: #dc2626;
+    --bad-bg: #dc2626;
+    --bad-fg: #ffffff;
     --bad-soft: rgba(220, 38, 38, 0.10);
     --sans: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
     --mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
@@ -37,6 +41,7 @@
       --deep: #0f0f10;
       --card: #19191b;
       --raised: #232325;
+      --thumb: #232325;
       --ink: #ededed;
       --sub: #a1a1a6;
       --muted: #85858b;
@@ -44,10 +49,13 @@
       --line-strong: rgba(237, 237, 237, 0.15);
       --accent: #4cc38a;
       --accent-ink: #4cc38a;
+      --accent-fg: #0b140f;
       --accent-soft: rgba(76, 195, 138, 0.14);
       --pri-bg: #ededed;
       --pri-ink: #141415;
       --bad: #e5484d;
+      --bad-bg: #dc2626;
+      --bad-fg: #ffffff;
       --bad-soft: rgba(229, 72, 77, 0.14);
       --shadow-sm: none;
       --shadow-thumb: 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -60,6 +68,7 @@
     --deep: #0f0f10;
     --card: #19191b;
     --raised: #232325;
+    --thumb: #232325;
     --ink: #ededed;
     --sub: #a1a1a6;
     --muted: #85858b;
@@ -67,10 +76,13 @@
     --line-strong: rgba(237, 237, 237, 0.15);
     --accent: #4cc38a;
     --accent-ink: #4cc38a;
+    --accent-fg: #0b140f;
     --accent-soft: rgba(76, 195, 138, 0.14);
     --pri-bg: #ededed;
     --pri-ink: #141415;
     --bad: #e5484d;
+    --bad-bg: #dc2626;
+    --bad-fg: #ffffff;
     --bad-soft: rgba(229, 72, 77, 0.14);
     --shadow-sm: none;
     --shadow-thumb: 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -133,9 +145,9 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 17px;
+    font-size: 16px;
     font-weight: 600;
-    letter-spacing: -0.01em;
+    letter-spacing: 0;
     color: var(--ink);
   }
   .brand-mark {
@@ -148,12 +160,12 @@
     place-items: center;
     color: var(--ink);
   }
-  .brand-mark svg { width: 15px; height: 15px; }
+  .brand-mark svg { width: 16px; height: 16px; }
   .spacer { flex: 1; }
 
   .status-btn {
     height: 32px;
-    padding: 0 10px;
+    padding: 0 12px;
     border-radius: 8px;
     border: 1px solid var(--line);
     background: var(--card);
@@ -170,11 +182,11 @@
   }
   .status-btn:hover { background: var(--raised); }
   .status-dot {
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--muted);
-    flex: 0 0 7px;
+    flex: 0 0 8px;
   }
   .status-dot.ok { background: var(--accent); }
   .status-dot.bad { background: var(--bad); }
@@ -221,7 +233,7 @@
     width: 100%;
     max-width: 880px;
     margin: 0 auto;
-    padding: 16px 16px 28px;
+    padding: 16px 16px 24px;
   }
 
   /* Sliding Rail Navigation Bar */
@@ -248,7 +260,7 @@
     bottom: 4px;
     width: calc((100% - 8px) / 4);
     border-radius: 10px;
-    background: var(--raised);
+    background: var(--thumb);
     border: 1px solid var(--line-strong);
     box-shadow: var(--shadow-thumb);
     will-change: transform;
@@ -256,15 +268,10 @@
     transition: transform var(--slide-dur) var(--ease);
     pointer-events: none;
   }
-  :root:not([data-theme="dark"]) .nav-thumb { background: #ffffff; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .nav-thumb { background: #2a2a2e; }
-  }
-  :root[data-theme="dark"] .nav-thumb { background: #2a2a2e; }
   .nav-btn {
     position: relative;
     z-index: 1;
-    height: 46px;
+    height: 44px;
     border: 0;
     background: transparent;
     border-radius: 10px;
@@ -273,12 +280,12 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 4px;
     font-size: 11px;
     font-weight: 500;
     transition: color 280ms var(--ease);
   }
-  .nav-btn.on { color: var(--ink); font-weight: 600; }
+  .nav-btn.on { color: var(--ink); font-weight: 500; }
   .nav-btn.on svg.ico { color: var(--accent-ink); }
   .nav-badge {
     position: absolute;
@@ -289,7 +296,7 @@
     padding: 0 4px;
     border-radius: 8px;
     background: var(--accent);
-    color: #ffffff;
+    color: var(--accent-fg);
     font-size: 10px;
     font-family: var(--mono);
     font-variant-numeric: tabular-nums;
@@ -330,7 +337,7 @@
       flex-direction: row;
       justify-content: flex-start;
       padding: 0 12px;
-      gap: 10px;
+      gap: 8px;
       font-size: 14px;
     }
     .nav-badge { position: static; margin-left: auto; }
@@ -371,7 +378,7 @@
 
   .btn {
     height: 36px;
-    padding: 0 14px;
+    padding: 0 12px;
     border-radius: 8px;
     border: 1px solid var(--line);
     background: var(--raised);
@@ -381,7 +388,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 8px;
     white-space: nowrap;
     transition: background-color 160ms var(--ease), border-color 160ms var(--ease), transform 140ms var(--ease);
   }
@@ -390,7 +397,7 @@
   .btn.pri { background: var(--pri-bg); color: var(--pri-ink); border-color: transparent; }
   .btn.danger { color: var(--bad); background: transparent; border-color: var(--line); }
   .btn.danger:hover { background: var(--bad-soft); border-color: transparent; }
-  .btn.sm { height: 32px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+  .btn.sm { height: 32px; padding: 0 12px; font-size: 12px; border-radius: 8px; }
   .btn:disabled { opacity: 0.45; cursor: default; transform: none; }
 
   input[type="text"], input[type="search"], input[type="password"], select, textarea {
@@ -402,12 +409,12 @@
     font-size: 14px;
     transition: border-color 160ms var(--ease);
   }
-  input[type="text"], input[type="search"], input[type="password"], select { height: 38px; }
+  input[type="text"], input[type="search"], input[type="password"], select { height: 40px; }
   input:focus, textarea:focus, select:focus { border-color: var(--line-strong); outline: none; }
 
   .field-label {
     display: block;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
     font-size: 12px;
     color: var(--sub);
     font-weight: 500;
@@ -425,7 +432,7 @@
   .plat-pill {
     flex: 0 0 auto;
     height: 32px;
-    padding: 0 10px;
+    padding: 0 12px;
     border-radius: 8px;
     border: 1px solid var(--line);
     background: var(--card);
@@ -433,7 +440,7 @@
     font-size: 12px;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     box-shadow: var(--shadow-sm);
   }
   .plat-pill.ready { color: var(--ink); border-color: var(--line-strong); }
@@ -454,12 +461,12 @@
     resize: vertical;
     line-height: 1.5;
   }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .chips:empty { display: none; }
   .chip, .pchip {
     height: 32px;
     max-width: 100%;
-    padding: 0 10px;
+    padding: 0 12px;
     border-radius: 8px;
     border: 1px solid var(--line);
     background: var(--raised);
@@ -500,9 +507,9 @@
 
   /* Result Media Ticket */
   .result {
-    margin-top: 14px;
+    margin-top: 12px;
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
     display: none;
   }
   .result.show {
@@ -544,10 +551,10 @@
 
   .stage-badge {
     position: absolute;
-    top: 10px;
-    right: 10px;
+    top: 8px;
+    right: 8px;
     z-index: 4;
-    padding: 3px 8px;
+    padding: 4px 8px;
     border-radius: 6px;
     background: rgba(15, 15, 16, 0.72);
     color: #ffffff;
@@ -559,7 +566,7 @@
   .stage-tc {
     position: absolute;
     left: 12px;
-    bottom: 10px;
+    bottom: 8px;
     z-index: 2;
     color: #ffffff;
     font-family: var(--mono);
@@ -572,9 +579,9 @@
     top: 50%;
     transform: translate(-50%, -50%);
     z-index: 2;
-    width: 54px;
-    height: 54px;
-    border-radius: 27px;
+    width: 52px;
+    height: 52px;
+    border-radius: 26px;
     border: 1px solid rgba(255, 255, 255, 0.25);
     background: rgba(23, 23, 23, 0.78);
     color: #ffffff;
@@ -593,15 +600,15 @@
     color: rgba(255, 255, 255, 0.88);
     font-size: 11px;
     background: rgba(15, 15, 16, 0.56);
-    padding: 2px 8px;
+    padding: 4px 8px;
     border-radius: 6px;
     white-space: nowrap;
     pointer-events: none;
   }
   .media-stage.has-video .preview-hint { display: none; }
 
-  .ticket-meta { margin-top: 14px; }
-  .ticket-title { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+  .ticket-meta { margin-top: 16px; }
+  .ticket-title { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
   .ticket-by { margin: 4px 0 0; font-size: 13px; color: var(--sub); overflow-wrap: anywhere; }
   .ticket-desc {
     margin: 8px 0 0;
@@ -612,12 +619,12 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .pages-row { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+  .pages-row { display: flex; gap: 8px; overflow-x: auto; margin-top: 12px; padding-bottom: 4px; }
   .pages-row:empty { display: none; }
 
-  .qual-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .qual-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .qbtn {
-    height: 34px;
+    height: 36px;
     padding: 0 12px;
     border-radius: 8px;
     border: 1px solid var(--line);
@@ -627,7 +634,7 @@
     font-variant-numeric: tabular-nums;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .qbtn.on { background: var(--pri-bg); color: var(--pri-ink); border-color: transparent; }
   .qbtn em { font-style: normal; font-size: 11px; opacity: 0.75; }
@@ -647,7 +654,7 @@
   /* Inline active job preview */
   .mini-job {
     margin-top: 12px;
-    padding: 12px 14px;
+    padding: 12px 16px;
     border-radius: 12px;
     border: 1px solid var(--line);
     background: var(--card);
@@ -658,9 +665,17 @@
   .mini-job-top strong { font-weight: 600; }
   .mini-job-pct { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--accent-ink); }
   .track { margin-top: 8px; height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
-  .track i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 280ms var(--ease); }
+  .track i {
+    display: block;
+    height: 100%;
+    width: 100%;
+    transform-origin: left center;
+    transform: scaleX(0);
+    background: var(--accent);
+    transition: transform 280ms var(--ease);
+  }
   .track.bad i { background: var(--bad); }
-  .mini-job-sub { margin-top: 6px; font-size: 12px; color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; }
+  .mini-job-sub { margin-top: 8px; font-size: 12px; color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; }
 
   .miss-box {
     margin-top: 12px;
@@ -671,26 +686,33 @@
     color: var(--sub);
     font-size: 13px;
   }
-  .miss-box strong { color: var(--ink); }
+  .miss-box strong { color: var(--ink); font-weight: 600; }
+  .miss-actions { margin-top: 12px; }
+  .save-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .plat-accounts { display: grid; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .manual-grid { display: grid; gap: 8px; margin-top: 12px; }
+  .sec-head-gap { margin-top: 20px; }
+  .diag-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  .lib-row-acts { display: flex; gap: 8px; flex: 0 0 auto; }
 
   /* Queue Tab */
   .job-card {
     background: var(--card);
     border: 1px solid var(--line);
     border-radius: 12px;
-    padding: 14px 16px;
+    padding: 16px;
     box-shadow: var(--shadow-sm);
   }
-  .job-card + .job-card { margin-top: 10px; }
+  .job-card + .job-card { margin-top: 12px; }
   .job-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .job-title { font-weight: 600; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
   .job-pct { font-family: var(--mono); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent-ink); flex: 0 0 auto; }
   .job-card.bad .job-pct { color: var(--bad); }
-  .job-meta { margin-top: 6px; font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .job-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .job-meta { margin-top: 8px; font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .job-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .job-log { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--sub); }
   .job-log summary { cursor: pointer; color: var(--bad); }
-  .job-log pre { margin: 6px 0 0; max-height: 140px; overflow: auto; font-family: var(--mono); font-size: 11px; white-space: pre-wrap; }
+  .job-log pre { margin: 8px 0 0; max-height: 140px; overflow: auto; font-family: var(--mono); font-size: 11px; white-space: pre-wrap; }
 
   /* Library Tab */
   .seg-tabs {
@@ -698,8 +720,8 @@
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     padding: 4px;
-    border-radius: 10px;
-    background: var(--raised);
+    border-radius: 12px;
+    background: var(--deep);
     border: 1px solid var(--line);
   }
   .seg-thumb {
@@ -708,8 +730,8 @@
     left: 4px;
     bottom: 4px;
     width: calc((100% - 8px) / 3);
-    border-radius: 7px;
-    background: var(--card);
+    border-radius: 8px;
+    background: var(--thumb);
     box-shadow: var(--shadow-sm);
     transform: translate3d(calc(var(--seg-idx, 0) * 100%), 0, 0);
     transition: transform 340ms var(--ease);
@@ -720,7 +742,7 @@
     z-index: 1;
     height: 32px;
     border: 0;
-    border-radius: 7px;
+    border-radius: 8px;
     background: transparent;
     color: var(--sub);
     font-size: 13px;
@@ -736,7 +758,7 @@
     background: var(--card);
     border: 1px solid var(--line);
     border-radius: 12px;
-    padding: 12px 14px;
+    padding: 12px 16px;
     box-shadow: var(--shadow-sm);
   }
   .lib-row-t { font-weight: 600; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
@@ -781,19 +803,7 @@
   .acct-acts { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
   .manual-details { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .manual-details summary { cursor: pointer; font-size: 13px; color: var(--sub); font-weight: 500; }
-  .future-slot {
-    margin-top: 12px;
-    padding: 10px 12px;
-    border-radius: 8px;
-    border: 1px dashed var(--line-strong);
-    font-size: 12px;
-    color: var(--muted);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .setting-row + .setting-row { margin-top: 14px; }
+  .setting-row + .setting-row { margin-top: 16px; }
   .settings-save-bar { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
 
   /* Sheets & Player Modal (Smooth Animated) */
@@ -822,7 +832,7 @@
     background: var(--card);
     border-top: 1px solid var(--line);
     border-radius: 16px 16px 0 0;
-    padding: 18px 16px calc(20px + env(safe-area-inset-bottom));
+    padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
     box-shadow: var(--shadow-lg);
     transform: translate3d(0, 32px, 0);
     opacity: 0;
@@ -853,8 +863,8 @@
     max-width: 440px;
     background: var(--ink);
     color: var(--bg);
-    border-radius: 10px;
-    padding: 11px 14px;
+    border-radius: 12px;
+    padding: 12px 16px;
     font-size: 13px;
     font-weight: 500;
     box-shadow: var(--shadow-lg);
@@ -865,8 +875,8 @@
     transition: opacity 220ms var(--ease), transform 220ms var(--ease);
   }
   .toast.show { opacity: 1; transform: none; }
-  .toast.ok { background: var(--accent); color: #ffffff; }
-  .toast.bad { background: var(--bad); color: #ffffff; }
+  .toast.ok { background: var(--accent); color: var(--accent-fg); }
+  .toast.bad { background: var(--bad-bg); color: var(--bad-fg); }
   @media (min-width: 860px) { .toast { bottom: 20px; } }
 </style>
 </head>
@@ -875,7 +885,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="4" width="18" height="16" rx="3" />
           <path d="M3 14h5l2 2h4l2-2h5" />
           <path d="M10 9l4 2.5L10 14z" />
@@ -958,7 +968,7 @@
                 <label class="field-label" for="dir">保存目录</label>
                 <input id="dir" type="text" placeholder="默认下载目录" />
               </div>
-              <div class="full" style="display:flex;justify-content:flex-end;gap:8px;">
+              <div class="full save-actions">
                 <button class="btn pri" id="save" type="button">保存到片匣</button>
               </div>
             </div>
@@ -1033,11 +1043,11 @@
               <button class="btn danger" id="login-logout" type="button" hidden>退出</button>
             </div>
 
-            <div id="plat-accounts" style="display:grid;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"></div>
+            <div id="plat-accounts" class="plat-accounts"></div>
 
             <details class="manual-details">
               <summary>手动粘贴 Cookie（高级备用）</summary>
-              <div style="display:grid;gap:8px;margin-top:10px">
+              <div class="manual-grid">
                 <input id="cookie-input" type="password" autocomplete="off" placeholder="哔哩哔哩 Cookie / SESSDATA" />
                 <input id="dy-cookie-input" type="password" autocomplete="off" placeholder="抖音 Cookie" />
                 <input id="xhs-cookie-input" type="password" autocomplete="off" placeholder="小红书 Cookie" />
@@ -1048,7 +1058,7 @@
             </details>
           </div>
 
-          <div class="sec-head" style="margin-top:20px">
+          <div class="sec-head sec-head-gap">
             <h2 class="sec-title">外观与下载</h2>
           </div>
           <div class="card">
@@ -1135,7 +1145,7 @@
       <button class="btn sm" id="diag-close" type="button">关闭</button>
     </div>
     <dl class="kv" id="diag"></dl>
-    <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+    <div class="diag-actions">
       <button class="btn" id="diag-dir" type="button">打开默认目录</button>
       <button class="btn" id="diag-copy" type="button">复制诊断信息</button>
     </div>
@@ -1225,6 +1235,9 @@
     }
     localStorage.setItem("pianxia_theme", t);
     if ($("#settings-theme")) $("#settings-theme").value = t;
+    if (window.AndroidApp && window.AndroidApp.syncTheme) {
+      window.AndroidApp.syncTheme(t);
+    }
   }
 
   function switchNav(name) {
@@ -1516,14 +1529,14 @@
     if (!url) {
       $("#result").classList.remove("show");
       $("#miss").hidden = false;
-      $("#miss").innerHTML = "<strong>未识别到链接。</strong>请粘贴 B 站视频地址、b23.tv 短链或 BV 号。";
+      $("#miss").innerHTML = "<strong>未识别到链接</strong> · 请粘贴哔哩哔哩、抖音、小红书、快手、微博或 YouTube 分享文案或链接。";
       return;
     }
     const plat = detect(url);
     if (plat && !plat.ready) {
       $("#result").classList.remove("show");
       $("#miss").hidden = false;
-      $("#miss").innerHTML = "<strong>" + esc(plat.name) + " 适配器预留中。</strong>当前版本已接入哔哩哔哩，其余平台将在后续版本逐步开放。";
+      $("#miss").innerHTML = "<strong>" + esc(plat.name) + " 适配器预留中</strong> · 该平台将在后续版本开放。";
       return;
     }
     if (!state.live) { toast("本地服务未连接", "bad"); return; }
@@ -1539,9 +1552,9 @@
       const msg = String(e.message || e);
       let extra = "";
       if (plat && (msg.indexOf("登录") >= 0 || msg.indexOf("Cookie") >= 0 || msg.indexOf("风控") >= 0 || msg.indexOf("验证") >= 0 || msg.indexOf("bot") >= 0 || msg.indexOf("Sign in") >= 0)) {
-        extra = '<div style="margin-top:10px"><button type="button" class="btn sm pri" id="miss-plat-login">应用内登录 ' + esc(plat.name) + '</button></div>';
+        extra = '<div class="miss-actions"><button type="button" class="btn sm pri" id="miss-plat-login">应用内登录 ' + esc(plat.name) + '</button></div>';
       }
-      $("#miss").innerHTML = "<strong>解析失败。</strong>" + esc(msg) + extra;
+      $("#miss").innerHTML = "<strong>解析失败</strong> · " + esc(msg) + extra;
       const go = $("#miss-plat-login");
       if (go && plat) go.addEventListener("click", () => {
         if (window.AndroidApp && window.AndroidApp.openPlatformLogin) {
@@ -1572,11 +1585,11 @@
     if (!j) { box.hidden = true; return; }
     box.hidden = false;
     $("#mini-job-stage").textContent = (j.title ? j.title.slice(0, 22) + " · " : "") + (j.stage || j.status);
-    const pct = j.status === "done" ? 100 : (j.progress || 0);
+    const pct = Math.max(0, Math.min(100, j.status === "done" ? 100 : (j.progress || 0)));
     $("#mini-job-pct").textContent = pct.toFixed(0) + "%";
     const track = $("#mini-job-track");
     track.classList.toggle("bad", j.status === "error");
-    track.querySelector("i").style.width = pct + "%";
+    track.querySelector("i").style.transform = "scaleX(" + (pct / 100).toFixed(4) + ")";
     $("#mini-job-sub").textContent = j.path ? j.path : jobLine(j);
     if (j.status === "done" && state.item && j.url === state.item.url) {
       state.item.path = j.path;
@@ -1600,7 +1613,7 @@
       return;
     }
     box.innerHTML = list.map((j) => {
-      const pct = j.status === "done" ? 100 : (j.progress || 0);
+      const pct = Math.max(0, Math.min(100, j.status === "done" ? 100 : (j.progress || 0)));
       const isBad = j.status === "error" || j.status === "cancelled";
       const acts = [];
       if (active(j)) {
@@ -1617,7 +1630,7 @@
       return '<div class="job-card' + (j.status === "error" ? " bad" : "") + '">' +
         '<div class="job-head"><div class="job-title">' + esc(j.title || j.fname || "未命名任务") + '</div>' +
         '<div class="job-pct">' + pct.toFixed(0) + '%</div></div>' +
-        '<div class="track' + (j.status === "error" ? " bad" : "") + '"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="track' + (j.status === "error" ? " bad" : "") + '"><i style="transform:scaleX(' + (pct / 100).toFixed(4) + ')"></i></div>' +
         '<div class="job-meta">' + esc(j.path && j.status === "done" ? j.path : jobLine(j)) + '</div>' +
         '<div class="job-acts">' + acts.join("") + '</div>' + logs + '</div>';
     }).join("");
@@ -1837,7 +1850,7 @@
         '<div class="acct-info"><strong>' + esc(p.name) + '</strong>' +
         '<small>' + (ok ? "Cookie 已保存在本机" : esc(p.hint)) + '</small></div>' +
         '<i class="status-dot' + (ok ? " ok" : "") + '"></i>' +
-        '<div style="display:flex;gap:6px;flex:0 0 auto">' +
+        '<div class="lib-row-acts">' +
         '<button class="btn sm pri" type="button" data-plat-login="' + p.id + '">' + (ok ? "重登" : "登录") + '</button>' +
         (ok ? '<button class="btn sm danger" type="button" data-plat-clear="' + p.id + '">退出</button>' : '') +
         '</div></div>';

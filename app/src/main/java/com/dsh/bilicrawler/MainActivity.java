@@ -15,6 +15,7 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -57,6 +58,7 @@ public final class MainActivity extends Activity {
     private boolean pageLoaded = false;
     private String pendingShareText = null;
     private boolean promptedStorage = false;
+    private String themeMode = "auto";
 
     private final ServiceConnection conn = new ServiceConnection() {
         @Override
@@ -182,9 +184,15 @@ public final class MainActivity extends Activity {
         syncSystemBars();
     }
 
-    private void syncSystemBars() {
-        boolean isNight = (getResources().getConfiguration().uiMode
+    private boolean isNightActive() {
+        if ("dark".equals(themeMode)) return true;
+        if ("light".equals(themeMode)) return false;
+        return (getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void syncSystemBars() {
+        boolean isNight = isNightActive();
         int bg = Color.parseColor(isNight ? "#141415" : "#FAFAFA");
         int nav = Color.parseColor(isNight ? "#19191B" : "#FFFFFF");
         if (rootLayout != null) rootLayout.setBackgroundColor(bg);
@@ -346,6 +354,12 @@ public final class MainActivity extends Activity {
         public void openPlatformLogin(String platId) {
             runOnUiThread(() -> showPlatformLoginDialog(platId));
         }
+
+        @JavascriptInterface
+        public void syncTheme(String mode) {
+            themeMode = ("light".equals(mode) || "dark".equals(mode)) ? mode : "auto";
+            runOnUiThread(() -> syncSystemBars());
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -395,13 +409,14 @@ public final class MainActivity extends Activity {
                 break;
         }
 
-        boolean isNight = (getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean isNight = isNightActive();
         int bgColor = Color.parseColor(isNight ? "#141415" : "#FAFAFA");
         int barColor = Color.parseColor(isNight ? "#19191B" : "#FFFFFF");
+        int lineColor = Color.parseColor(isNight ? "#14EDEDED" : "#14171717");
         int inkColor = Color.parseColor(isNight ? "#EDEDED" : "#171717");
         int subColor = Color.parseColor(isNight ? "#A1A1A6" : "#525252");
-        int accentColor = Color.parseColor(isNight ? "#4CC38A" : "#16A34A");
+        int priBg = Color.parseColor(isNight ? "#EDEDED" : "#171717");
+        int priInk = Color.parseColor(isNight ? "#141415" : "#FFFFFF");
 
         Dialog dialog = new Dialog(this, isNight
                 ? android.R.style.Theme_Material_NoActionBar
@@ -409,6 +424,18 @@ public final class MainActivity extends Activity {
         if (dialog.getWindow() != null) {
             dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             dialog.getWindow().setStatusBarColor(barColor);
+            dialog.getWindow().setNavigationBarColor(bgColor);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                View dec = dialog.getWindow().getDecorView();
+                int flags = dec.getSystemUiVisibility();
+                flags = !isNight ? (flags | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
+                        : (flags & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    flags = !isNight ? (flags | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+                            : (flags & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                }
+                dec.setSystemUiVisibility(flags);
+            }
         }
 
         LinearLayout container = new LinearLayout(this);
@@ -417,7 +444,7 @@ public final class MainActivity extends Activity {
         container.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        int padH = dp(14);
+        int padH = dp(16);
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -430,7 +457,7 @@ public final class MainActivity extends Activity {
         titleView.setText(title);
         titleView.setTextColor(inkColor);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
         titleView.setLayoutParams(titleLp);
@@ -441,16 +468,23 @@ public final class MainActivity extends Activity {
         cancelBtn.setBackgroundColor(Color.TRANSPARENT);
         cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         cancelBtn.setAllCaps(false);
+        cancelBtn.setStateListAnimator(null);
+
+        GradientDrawable priDrawable = new GradientDrawable();
+        priDrawable.setColor(priBg);
+        priDrawable.setCornerRadius(dp(8));
 
         Button saveBtn = new Button(this);
         saveBtn.setText("完成并保存");
-        saveBtn.setTextColor(Color.WHITE);
-        saveBtn.setBackgroundColor(accentColor);
+        saveBtn.setTextColor(priInk);
+        saveBtn.setBackground(priDrawable);
+        saveBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         saveBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         saveBtn.setAllCaps(false);
-        saveBtn.setPadding(dp(14), 0, dp(14), 0);
+        saveBtn.setStateListAnimator(null);
+        saveBtn.setPadding(dp(12), 0, dp(12), 0);
         LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
         saveLp.leftMargin = dp(8);
         saveBtn.setLayoutParams(saveLp);
 
@@ -458,10 +492,15 @@ public final class MainActivity extends Activity {
         topBar.addView(cancelBtn);
         topBar.addView(saveBtn);
 
+        View divider = new View(this);
+        divider.setBackgroundColor(lineColor);
+        divider.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 1));
+
         ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
 
         WebView loginWeb = new WebView(this);
         loginWeb.setLayoutParams(new LinearLayout.LayoutParams(
@@ -493,6 +532,7 @@ public final class MainActivity extends Activity {
         loginWeb.loadUrl(startUrl);
 
         container.addView(topBar);
+        container.addView(divider);
         container.addView(progress);
         container.addView(loginWeb);
         dialog.setContentView(container);
